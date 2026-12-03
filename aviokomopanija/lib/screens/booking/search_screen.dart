@@ -171,20 +171,24 @@ class _SearchScreenState extends State<SearchScreen> {
                       ],
                     ),
                   ),
-                const Divider(height: 24),
-                small('KLASA PUTOVANJA'),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: cabin,
-                  isExpanded: true,
-                  items: ['Ekonomska', 'Biznis']
-                      .map(
-                        (value) =>
-                            DropdownMenuItem(value: value, child: Text(value)),
-                      )
-                      .toList(),
-                  onChanged: (value) => cabin = value!,
-                ),
+                if (!b.roundTrip) ...[
+                  const Divider(height: 24),
+                  small('KLASA PUTOVANJA'),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: cabin,
+                    isExpanded: true,
+                    items: ['Ekonomska', 'Biznis']
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text(value),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => cabin = value!,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 small('Najviše 9 putnika. Svaka beba putuje uz odraslu osobu.'),
               ],
@@ -209,6 +213,7 @@ class _SearchScreenState extends State<SearchScreen> {
           b.children != children ||
           b.infants != infants) {
         b.seats.clear();
+        b.returnSeats.clear();
         b.passengers.clear();
       }
       b.adults = adults;
@@ -548,7 +553,9 @@ class _SearchScreenState extends State<SearchScreen> {
                             '${b.count} ${b.count == 1 ? 'putnik' : 'putnika'}',
                             Icons.person_outline,
                             choosePassengers,
-                            subtitle: b.cabin,
+                            subtitle: b.roundTrip
+                                ? 'Tarifa se bira nakon leta'
+                                : b.cabin,
                           ),
                         ),
                       ],

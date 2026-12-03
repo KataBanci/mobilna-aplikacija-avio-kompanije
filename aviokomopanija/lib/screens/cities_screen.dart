@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/city.dart';
 import '../services/catalog_service.dart';
 import '../services/auth_service.dart';
+import '../services/session_lists.dart';
 
 // Recenzije se čuvaju u lokalnoj bazi zajedno sa destinacijama.
 Map<String, ({int stars, String comment})> get _reviews => {
@@ -130,6 +131,7 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    SessionLists.instance.recordDestination(widget.city);
     final review = _reviews[widget.city.name];
     _stars = review?.stars ?? 0;
     _comment = TextEditingController(text: review?.comment ?? '');

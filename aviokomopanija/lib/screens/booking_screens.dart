@@ -5,6 +5,7 @@ import '../models/city.dart';
 import 'cities_screen.dart';
 import '../services/notification_service.dart';
 import '../services/catalog_service.dart';
+import '../services/session_lists.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import '../services/auth_service.dart';
@@ -39,6 +40,7 @@ void open(BuildContext c, Widget page) =>
     Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => page));
 void message(BuildContext c, String text) =>
     ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(text)));
+String dateLabel(DateTime date) => '${date.day}.${date.month}.${date.year}.';
 Widget small(String s) =>
     Text(s, style: const TextStyle(color: muted, fontSize: 12, height: 1.6));
 Widget heading(String s) => Padding(

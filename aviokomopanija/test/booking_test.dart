@@ -3,8 +3,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aviokomopanija/main.dart';
 import 'package:aviokomopanija/models/booking.dart';
 import 'package:aviokomopanija/screens/booking_screens.dart';
+import 'package:aviokomopanija/services/auth_service.dart';
 
 void main() {
+  setUp(AuthService.logout);
+  tearDown(AuthService.logout);
+  testWidgets('Filteri ažuriraju svih pet datuma i listu letova', (t) async {
+    final b = Booking();
+    addTearDown(b.dispose);
+    await t.pumpWidget(MaterialApp(home: ResultsScreen(b: b)));
+
+    expect(find.text('od 89 €'), findsNWidgets(5));
+
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Lufthansa').last);
+    await t.pumpAndSettle();
+    expect(find.text('od 179 €'), findsNWidgets(5));
+    expect(find.text('1 dostupnih letova'), findsOneWidget);
+
+    for (final filter in ['Bez presedanja', 'Do 110 €']) {
+      await t.tap(find.text(filter));
+      await t.pumpAndSettle();
+      expect(find.text('Nema letova'), findsNWidgets(5));
+      expect(find.text('0 dostupnih letova'), findsOneWidget);
+
+      await t.tap(find.text(filter));
+      await t.pumpAndSettle();
+      expect(find.text('od 179 €'), findsNWidgets(5));
+    }
+
+    await t.tap(find.text('Poništi'));
+    await t.pumpAndSettle();
+    expect(find.text('od 89 €'), findsNWidgets(5));
+    expect(find.text('4 dostupnih letova'), findsOneWidget);
+  });
+
   test('Ukupna cena prati putnike, tarifu, sedišta i dodatke', () {
     final b = Booking();
     expect(b.total, 89);
@@ -42,6 +76,12 @@ void main() {
     await t.tap(find.text('Air Serbia'));
     await t.pumpAndSettle();
     expect(find.byType(DetailsScreen), findsOneWidget);
+    expect(find.text('Prijavi se za nastavak'), findsOneWidget);
+    await t.tap(find.byTooltip('Nazad'));
+    await t.pumpAndSettle();
+    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
+    await t.tap(find.text('Air Serbia'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Nastavi'));
     await t.pumpAndSettle();
     await t.tap(find.text('Nastavi na izbor sedišta'));
@@ -53,6 +93,7 @@ void main() {
   testWidgets('Sedište se ne deli između putnika, dodaci menjaju cenu', (
     t,
   ) async {
+    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
     final b = Booking()..adults = 2;
     b.passengers.addAll([
       {'first': 'Marko', 'last': 'Petrović'},

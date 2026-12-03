@@ -11,6 +11,69 @@ class _PaymentScreenState extends State<PaymentScreen> {
   final form = GlobalKey<FormState>();
   bool accepted = false;
   String method = AuthService.preferredPaymentMethod;
+
+  Future<void> pay() async {
+    if (!form.currentState!.validate()) return;
+    if (!accepted) {
+      message(context, 'Potvrdite demonstracionu rezervaciju.');
+      return;
+    }
+    final b = widget.b;
+    final service = NotificationService.instance;
+    final error = service.completeBooking(b);
+    if (error != null) {
+      final outbound = service.unavailableSelectedSeats(b);
+      final returning = b.selectedReturnFlight == null || b.returnDate == null
+          ? <int>{}
+          : service.unavailableSelectedSeats(b, returning: true);
+      final outboundNeedsSeats =
+          b.seats.length != b.seatCount || outbound.isNotEmpty;
+      final returnNeedsSeats =
+          b.selectedReturnFlight != null &&
+          b.returnDate != null &&
+          (b.returnSeats.length != b.seatCount || returning.isNotEmpty);
+      if (!outboundNeedsSeats && !returnNeedsSeats) {
+        message(context, error);
+        return;
+      }
+      final retry = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Proverite izabrana sedišta'),
+          content: Text(error),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Ponovo izaberi sedišta'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || retry != true) return;
+      setState(() {
+        outbound.forEach(b.seats.remove);
+        returning.forEach(b.returnSeats.remove);
+      });
+      b.update();
+      await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => SeatsScreen(
+            b: b,
+            returning: !outboundNeedsSeats,
+            repairing: true,
+          ),
+        ),
+      );
+      if (mounted) setState(() {});
+      return;
+    }
+    b.update();
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => ConfirmationScreen(b: b)),
+      (route) => route.isFirst || route.settings.name == '/booking',
+    );
+  }
+
   bool luhn(String input) {
     final v = input.replaceAll(' ', '');
     if (!RegExp(r'^\d{13,19}$').hasMatch(v)) return false;
@@ -51,26 +114,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       b: b,
       title: 'Plaćanje',
       step: 6,
-      bottom: action('Plati · ${b.total} €', () {
-        if (!form.currentState!.validate()) return;
-        if (!accepted) {
-          message(context, 'Potvrdite demonstracionu rezervaciju.');
-          return;
-        }
-        final bookingError = NotificationService.instance.validateBooking(b);
-        if (bookingError != null) {
-          message(context, bookingError);
-          return;
-        }
-        b.reference ??=
-            'AV${DateTime.now().microsecondsSinceEpoch.toRadixString(36).toUpperCase()}';
-        NotificationService.instance.confirmBooking(b);
-        b.update();
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute<void>(builder: (_) => ConfirmationScreen(b: b)),
-          (route) => route.isFirst || route.settings.name == '/booking',
-        );
-      }),
+      bottom: action('Plati · ${b.total} €', pay),
       child: Form(
         key: form,
         child: Column(

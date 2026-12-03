@@ -1,10 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aviokomopanija/models/booking.dart';
-import 'package:aviokomopanija/main.dart';
 import 'package:aviokomopanija/screens/booking_screens.dart';
+import 'package:aviokomopanija/services/auth_service.dart';
+import 'package:aviokomopanija/services/notification_service.dart';
 
 void main() {
+  final service = NotificationService.instance;
+  late Map<String, dynamic> bookings;
+
+  setUp(() {
+    bookings = service.exportData();
+    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
+  });
+  tearDown(() {
+    service.restoreData(bookings);
+    AuthService.logout();
+  });
   test('Telefon prihvata lokalni, kratak i međunarodni broj', () {
     for (final phone in [
       '1',
@@ -20,14 +32,13 @@ void main() {
   testWidgets('Iz pregleda rezervacije može na početnu i na putovanja', (
     t,
   ) async {
-    await t.pumpWidget(const MyApp());
-    await t.ensureVisible(find.text('Nastavi kao gost'));
-    await t.tap(find.text('Nastavi kao gost'));
+    await t.pumpWidget(const MaterialApp(home: BookingHome()));
     await t.pumpAndSettle();
     final search = t.widget<SearchScreen>(find.byType(SearchScreen));
     final b = search.b..reference = 'AV123456';
     b.passengers.add({'first': 'Ana', 'last': 'Petrović'});
     b.seats[0] = '4D';
+    service.confirmBooking(b);
     open(t.element(find.byType(SearchScreen)), ReservationScreen(b: b));
     await t.pumpAndSettle();
     await t.tap(find.text('Nazad na početnu'));
@@ -37,7 +48,7 @@ void main() {
     expect(b.reference, 'AV123456');
     open(t.element(find.byType(SearchScreen)), ReservationScreen(b: b));
     await t.pumpAndSettle();
-    await t.tap(find.text('Putovanja'));
+    await t.tap(find.widgetWithText(NavigationDestination, 'Putovanja'));
     await t.pumpAndSettle();
     expect(find.byType(TripsScreen), findsOneWidget);
     expect(find.text('AV123456'), findsOneWidget);
@@ -63,7 +74,11 @@ void main() {
       expect(b.reference, isNull);
       final fields = find.byType(TextFormField);
       await t.enterText(fields.at(0), '4242 4242 4242 4242');
-      await t.enterText(fields.at(1), '12/39');
+      final expiryYear = (DateTime.now().year + 2) % 100;
+      await t.enterText(
+        fields.at(1),
+        '12/${expiryYear.toString().padLeft(2, '0')}',
+      );
       await t.enterText(fields.at(2), '123');
       await t.enterText(fields.at(3), 'Marko Petrović');
       await t.ensureVisible(find.byType(CheckboxListTile));

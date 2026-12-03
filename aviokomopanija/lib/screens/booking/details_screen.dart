@@ -77,6 +77,17 @@ class _DetailsScreenState extends State<DetailsScreen> {
               ],
             ),
           ),
+          if (b.selectedReturnFlight case final returning?)
+            panel(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  small('Povratni let · ${dateLabel(b.returnDate!)}'),
+                  Text('${returning.airline} · ${returning.number}'),
+                  flightTimes(b, returning),
+                ],
+              ),
+            ),
           const Text(
             'Izaberite svoju tarifu',
             style: TextStyle(fontFamily: 'AirVistaSerif', fontSize: 23),
@@ -115,14 +126,14 @@ class _DetailsScreenState extends State<DetailsScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              ['Osnovni', 'Standardni', 'Fleksibilni'][i],
+                              b.fareName(i),
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                           Text(
-                            '${b.flight.price + [0, 30, 60][i]} €',
+                            '${b.itineraryFare(i)} €',
                             style: const TextStyle(fontSize: 21, color: green),
                           ),
                         ],
@@ -141,7 +152,9 @@ class _DetailsScreenState extends State<DetailsScreen> {
               ),
             ),
           small(
-            'Cena je po putniku i smeru. Biznis klasa: doplata 100 € po putniku i smeru.',
+            b.selectedReturnFlight == null
+                ? 'Cena je po putniku i smeru. Biznis klasa: doplata 100 € po putniku i smeru.'
+                : 'Cena je po putniku za oba smera.',
           ),
         ],
       ),

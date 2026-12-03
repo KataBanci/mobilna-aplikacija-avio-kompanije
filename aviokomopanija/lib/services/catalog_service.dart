@@ -23,25 +23,27 @@ class CatalogService extends ChangeNotifier {
     if (previous != null && flight.status != 'Otkazan') {
       final active = NotificationService.instance.bookings.where(
         (e) =>
-            e.$2.flight.number == previous.number && e.$2.status != 'Otkazana',
+            e.$2.status != 'Otkazana' &&
+            e.$2.segments.any(
+              (segment) => segment.flight.number == previous.number,
+            ),
       );
       final seatsByDate = <String, Set<String>>{};
       final counts = <String, int>{};
       for (final entry in active) {
         final b = entry.$2;
-        final date = flight.date ?? b.date;
+        final segment = b.segments.firstWhere(
+          (segment) => segment.flight.number == previous.number,
+        );
+        final date = flight.date ?? segment.date;
         final key = '${date.year}-${date.month}-${date.day}';
         final seats = seatsByDate.putIfAbsent(key, () => <String>{});
         counts[key] = (counts[key] ?? 0) + b.seatCount;
         if (counts[key]! > flight.capacity) {
           throw StateError('Kapacitet je manji od broja rezervisanih sedišta.');
         }
-        for (final seat in b.seats.values) {
-          final index =
-              (int.parse(seat.substring(0, seat.length - 1)) - 1) * 6 +
-              seat.codeUnitAt(seat.length - 1) -
-              64;
-          if (index > flight.capacity || !seats.add(seat)) {
+        for (final seat in segment.seats.values) {
+          if (!flight.hasSeat(seat) || !seats.add(seat)) {
             throw StateError(
               'Izmena bi napravila preklapanje ili uklonila rezervisano sedište.',
             );

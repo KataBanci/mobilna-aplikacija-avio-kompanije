@@ -72,46 +72,96 @@ class NotificationService extends ChangeNotifier {
 
   bool sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
-  Set<String> occupiedSeats(Booking b) => bookings
+  Set<String> occupiedSeats(Booking b, {bool returning = false}) => bookings
+      .where((e) => e.$2.reference != b.reference && e.$2.status != 'Otkazana')
+      .expand((e) => e.$2.segments)
       .where(
-        (e) =>
-            e.$2.reference != b.reference &&
-            e.$2.status != 'Otkazana' &&
-            e.$2.flight.number == b.flight.number &&
-            sameDay(e.$2.date, b.date),
+        (segment) =>
+            segment.flight.number ==
+                (returning ? b.returnFlight!.number : b.flight.number) &&
+            sameDay(segment.date, returning ? b.returnDate! : b.date),
       )
-      .expand((e) => e.$2.seats.values)
+      .expand((segment) => segment.seats.values)
       .toSet();
   int availableSeats(Flight f, DateTime date) =>
       f.capacity -
       bookings
-          .where(
-            (e) =>
-                e.$2.status != 'Otkazana' &&
-                e.$2.flight.number == f.number &&
-                sameDay(e.$2.date, date),
-          )
-          .fold<int>(0, (total, e) => total + e.$2.seatCount);
+          .where((e) => e.$2.status != 'Otkazana')
+          .fold<int>(
+            0,
+            (total, e) =>
+                total +
+                e.$2.seatCount *
+                    e.$2.segments
+                        .where(
+                          (segment) =>
+                              segment.flight.number == f.number &&
+                              sameDay(segment.date, date),
+                        )
+                        .length,
+          );
+
+  Set<int> unavailableSelectedSeats(Booking b, {bool returning = false}) {
+    final flight = returning ? b.returnFlight! : b.flight;
+    final current = flights.where((f) => f.number == flight.number).firstOrNull;
+    final seats = returning ? b.returnSeats : b.seats;
+    final occupied = occupiedSeats(b, returning: returning);
+    return {
+      for (final entry in seats.entries)
+        if (occupied.contains(entry.value) ||
+            (current != null && !current.hasSeat(entry.value)))
+          entry.key,
+    };
+  }
+
   String? validateBooking(Booking b) {
-    final current = flights
-        .where((f) => f.number == b.flight.number)
-        .firstOrNull;
-    if (current == null ||
-        current.status == 'Otkazan' ||
-        current.status == 'Završen') {
-      return 'Let više nije dostupan.';
+    if (b.roundTrip && (b.returnFlight == null || b.returnDate == null)) {
+      return 'Izaberite povratni let.';
     }
-    if (current.origin != b.origin ||
-        current.destination != b.destination ||
-        (current.date != null && !sameDay(current.date!, b.date))) {
-      return 'Podaci leta su promenjeni. Ponovite pretragu.';
+    for (final segment in b.segments) {
+      final returning = identical(segment.seats, b.returnSeats);
+      final label = returning ? 'Povratni let' : 'Polazni let';
+      final current = flights
+          .where((f) => f.number == segment.flight.number)
+          .firstOrNull;
+      if (current == null ||
+          current.status == 'Otkazan' ||
+          current.status == 'Završen') {
+        return '$label više nije dostupan.';
+      }
+      if (current.origin != (returning ? b.destination : b.origin) ||
+          current.destination != (returning ? b.origin : b.destination) ||
+          (current.date != null && !sameDay(current.date!, segment.date)) ||
+          current.departure != segment.flight.departure ||
+          current.arrival != segment.flight.arrival ||
+          (returning && !b.canTakeReturn(current, segment.date))) {
+        return '$label je promenjen. Ponovite pretragu.';
+      }
+      if (availableSeats(current, segment.date) < b.seatCount) {
+        return '$label: nema dovoljno slobodnih sedišta.';
+      }
+      if (unavailableSelectedSeats(b, returning: returning).isNotEmpty) {
+        return '$label: izabrano sedište je zauzeto ili više nije dostupno.';
+      }
+      if (segment.seats.length != b.seatCount ||
+          segment.seats.values.toSet().length != b.seatCount ||
+          List.generate(
+            b.seatCount,
+            (i) => i,
+          ).any((i) => !segment.seats.containsKey(i))) {
+        return '$label: izaberite sedište za svakog putnika.';
+      }
     }
-    if (availableSeats(current, b.date) < b.seatCount) {
-      return 'Nema dovoljno slobodnih sedišta.';
-    }
-    if (b.seats.values.any(occupiedSeats(b).contains)) {
-      return 'Izabrano sedište je u međuvremenu zauzeto. Izaberite drugo.';
-    }
+    return null;
+  }
+
+  String? completeBooking(Booking b) {
+    if (b.reference != null && _bookings.containsKey(b.reference)) return null;
+    final error = validateBooking(b);
+    if (error != null) return error;
+    b.reference ??=
+        'AV${DateTime.now().microsecondsSinceEpoch.toRadixString(36).toUpperCase()}';
+    _storeBooking(b, b.reference!);
     return null;
   }
 
@@ -159,7 +209,9 @@ class NotificationService extends ChangeNotifier {
     if (!AuthService.isAdmin) return;
     for (final entry in bookings) {
       final b = entry.$2;
-      if (b.flight.number != previous.number || b.status == 'Otkazana') {
+      final returning = b.selectedReturnFlight?.number == previous.number;
+      if ((!returning && b.flight.number != previous.number) ||
+          b.status == 'Otkazana') {
         continue;
       }
       final changed =
@@ -169,13 +221,13 @@ class NotificationService extends ChangeNotifier {
           previous.status != next.status ||
           previous.origin != next.origin ||
           previous.destination != next.destination;
-      b.flight = Flight(
+      final updated = Flight(
         next.airline,
         next.departure,
         next.arrival,
         next.duration,
         next.number,
-        b.flight.price,
+        returning ? b.returnFlight!.price : b.flight.price,
         next.direct,
         origin: next.origin,
         destination: next.destination,
@@ -185,9 +237,15 @@ class NotificationService extends ChangeNotifier {
         arrivalDate: next.arrivalDate,
         capacity: next.capacity,
       );
-      b.origin = next.origin;
-      b.destination = next.destination;
-      if (next.date != null) b.date = next.date!;
+      if (returning) {
+        b.returnFlight = updated;
+        if (next.date != null) b.returnDate = next.date;
+      } else {
+        b.flight = updated;
+        b.origin = next.origin;
+        b.destination = next.destination;
+        if (next.date != null) b.date = next.date!;
+      }
       b.flightStatus = next.status == 'Otkazan'
           ? 'Let je otkazan.'
           : '${next.status} · ${next.departure}–${next.arrival}';
@@ -234,6 +292,11 @@ class NotificationService extends ChangeNotifier {
   void confirmBooking(Booking source) {
     final reference = source.reference;
     if (reference == null || _bookings.containsKey(reference)) return;
+    if (source.roundTrip && validateBooking(source) != null) return;
+    _storeBooking(source, reference);
+  }
+
+  void _storeBooking(Booking source, String reference) {
     // A separate copy keeps old notifications linked to the original trip.
     final b = Booking()
       ..origin = source.origin
@@ -246,6 +309,7 @@ class NotificationService extends ChangeNotifier {
       ..infants = source.infants
       ..cabin = source.cabin
       ..flight = source.flight
+      ..returnFlight = source.returnFlight
       ..fare = source.fare
       ..reference = reference;
     b.bookedTotal = source.total;
@@ -254,6 +318,7 @@ class NotificationService extends ChangeNotifier {
     );
     b.extras.addAll(source.extras);
     b.seats.addAll(source.seats);
+    b.returnSeats.addAll(source.returnSeats);
     b.passengers.addAll(
       source.passengers.map((p) => Map<String, String>.of(p)),
     );
@@ -320,12 +385,16 @@ class NotificationService extends ChangeNotifier {
     } else {
       for (final entry in _bookings.values) {
         final b = entry.$2;
-        if (b.flight.number != flightNumber || b.status == 'Otkazana') continue;
+        final returning = b.selectedReturnFlight?.number == flightNumber;
+        if ((!returning && b.flight.number != flightNumber) ||
+            b.status == 'Otkazana') {
+          continue;
+        }
         if (cancelled) b.flightStatus = 'Let je otkazan.';
         if (departure != null) {
-          final f = b.flight;
+          final f = returning ? b.returnFlight! : b.flight;
           b.flightStatus = 'Novo vreme polaska: $departure';
-          b.flight = Flight(
+          final updated = Flight(
             f.airline,
             departure,
             f.arrival,
@@ -333,7 +402,19 @@ class NotificationService extends ChangeNotifier {
             f.number,
             f.price,
             f.direct,
+            origin: f.origin,
+            destination: f.destination,
+            aircraft: f.aircraft,
+            status: f.status,
+            date: f.date,
+            arrivalDate: f.arrivalDate,
+            capacity: f.capacity,
           );
+          if (returning) {
+            b.returnFlight = updated;
+          } else {
+            b.flight = updated;
+          }
         }
         _items.add(AppNotification(entry.$1, title, body, booking: b));
         sent++;

@@ -2,33 +2,73 @@ part of '../booking_screens.dart';
 
 class SeatsScreen extends StatefulWidget {
   final Booking b;
-  const SeatsScreen({super.key, required this.b});
+  final bool returning, repairing;
+  const SeatsScreen({
+    super.key,
+    required this.b,
+    this.returning = false,
+    this.repairing = false,
+  });
   @override
   State<SeatsScreen> createState() => _SeatsScreenState();
 }
 
 class _SeatsScreenState extends State<SeatsScreen> {
   int passenger = 0;
+  Map<int, String> get seats =>
+      widget.returning ? widget.b.returnSeats : widget.b.seats;
+  Flight get flight =>
+      widget.returning ? widget.b.returnFlight! : widget.b.flight;
+
+  Future<void> next() async {
+    final b = widget.b;
+    if (seats.length != b.seatCount) {
+      message(context, 'Izaberite sedište za svakog putnika.');
+      return;
+    }
+    if (!widget.returning &&
+        b.selectedReturnFlight != null &&
+        (!widget.repairing || b.returnSeats.length != b.seatCount)) {
+      final completed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) =>
+              SeatsScreen(b: b, returning: true, repairing: widget.repairing),
+        ),
+      );
+      if (!mounted || completed != true) return;
+    }
+    if (widget.repairing) {
+      Navigator.pop(context, true);
+    } else if (widget.returning || b.selectedReturnFlight == null) {
+      open(context, ExtrasScreen(b: b));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final b = widget.b;
+    final date = widget.returning ? b.returnDate! : b.date;
+    final route = widget.returning
+        ? '${flight.origin.split(' (').first} → ${flight.destination.split(' (').first}'
+        : b.route;
+    final occupied = NotificationService.instance.occupiedSeats(
+      b,
+      returning: widget.returning,
+    );
+    final capacity =
+        flights.where((f) => f.number == flight.number).firstOrNull?.capacity ??
+        flight.capacity;
     return BookingPage(
       b: b,
-      title: 'Izaberite sedište',
+      title: widget.returning ? 'Sedišta za povratni let' : 'Izaberite sedište',
       step: 4,
-      bottom: action('Nastavi', () {
-        if (b.seats.length != b.seatCount) {
-          message(context, 'Izaberite sedište za svakog putnika.');
-          return;
-        }
-        open(context, ExtrasScreen(b: b));
-      }),
+      bottom: action('Nastavi', next),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           spaced(
             small(
-              '${b.route} · ${b.flight.number}\n${b.dateLabel} · ${b.flight.departure}',
+              '$route · ${flight.number}\n${dateLabel(date)} · ${flight.departure}',
             ),
           ),
           Wrap(
@@ -71,7 +111,7 @@ class _SeatsScreenState extends State<SeatsScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                for (int row = 1; row <= (b.flight.capacity / 6).ceil(); row++)
+                for (int row = 1; row <= (capacity / 6).ceil(); row++)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 9),
                     child: Row(
@@ -81,7 +121,7 @@ class _SeatsScreenState extends State<SeatsScreen> {
                           Expanded(
                             child: col.isEmpty
                                 ? const SizedBox()
-                                : seat(b, '$row$col', row),
+                                : seat('$row$col', row, occupied, capacity),
                           ),
                       ],
                     ),
@@ -94,18 +134,18 @@ class _SeatsScreenState extends State<SeatsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Sedište ${b.seats[passenger] ?? '—'}',
+                  'Sedište ${seats[passenger] ?? '—'}',
                   style: const TextStyle(
                     fontFamily: 'AirVistaSerif',
                     fontSize: 24,
                   ),
                 ),
                 small(
-                  RegExp(r'^1[A-F]$').hasMatch(b.seats[passenger] ?? '')
+                  RegExp(r'^1[A-F]$').hasMatch(seats[passenger] ?? '')
                       ? 'Dodatni prostor za noge · 15 €'
                       : 'Standardno sedište · bez doplate',
                 ),
-                small('${b.seats.length} od ${b.seatCount} sedišta izabrano'),
+                small('${seats.length} od ${b.seatCount} sedišta izabrano'),
               ],
             ),
           ),
@@ -129,12 +169,11 @@ class _SeatsScreenState extends State<SeatsScreen> {
       small(text),
     ],
   );
-  Widget seat(Booking b, String id, int row) {
-    final selected = b.seats.containsValue(id),
+  Widget seat(String id, int row, Set<String> occupied, int capacity) {
+    final selected = seats.containsValue(id),
         taken =
-            NotificationService.instance.occupiedSeats(b).contains(id) ||
-            (row - 1) * 6 + id.codeUnitAt(id.length - 1) - 64 >
-                b.flight.capacity;
+            occupied.contains(id) ||
+            (row - 1) * 6 + id.codeUnitAt(id.length - 1) - 64 > capacity;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Semantics(
@@ -144,15 +183,15 @@ class _SeatsScreenState extends State<SeatsScreen> {
           onTap: taken
               ? null
               : () {
-                  if (selected && b.seats[passenger] != id) {
+                  if (selected && seats[passenger] != id) {
                     message(
                       context,
                       'Sedište je već izabrano za drugog putnika.',
                     );
                     return;
                   }
-                  setState(() => b.seats[passenger] = id);
-                  b.update();
+                  setState(() => seats[passenger] = id);
+                  widget.b.update();
                 },
           child: Container(
             height: 35,

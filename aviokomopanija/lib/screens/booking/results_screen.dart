@@ -2,7 +2,8 @@ part of '../booking_screens.dart';
 
 class ResultsScreen extends StatefulWidget {
   final Booking b;
-  const ResultsScreen({super.key, required this.b});
+  final bool returning;
+  const ResultsScreen({super.key, required this.b, this.returning = false});
   @override
   State<ResultsScreen> createState() => _ResultsScreenState();
 }
@@ -10,43 +11,93 @@ class ResultsScreen extends StatefulWidget {
 class _ResultsScreenState extends State<ResultsScreen> {
   bool direct = false, cheap = false;
   String airline = 'Sve aviokompanije', sort = 'Najniža cena';
-  late final DateTime firstDate = widget.b.date;
+  late DateTime firstDate = selectedDate;
+  DateTime get selectedDate =>
+      widget.returning ? widget.b.returnDate! : widget.b.date;
+  String get origin =>
+      widget.returning ? widget.b.destination : widget.b.origin;
+  String get destination =>
+      widget.returning ? widget.b.origin : widget.b.destination;
+
+  void selectDate(DateTime date) {
+    final b = widget.b;
+    setState(() {
+      if (widget.returning) {
+        b.returnDate = date;
+        b.returnFlight = null;
+        b.returnSeats.clear();
+      } else {
+        b.date = date;
+      }
+    });
+    b.update();
+  }
+
+  Future<void> changeReturnDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: selectedDate,
+      firstDate: widget.b.date,
+      lastDate: DateUtils.addDaysToDate(
+        selectedDate.isAfter(widget.b.date) ? selectedDate : widget.b.date,
+        365,
+      ),
+    );
+    if (date == null || !mounted) return;
+    firstDate = date;
+    selectDate(date);
+  }
+
+  Iterable<Flight> availableFlights(DateTime date) {
+    final b = widget.b;
+    return flights.where(
+      (f) =>
+          (!direct || f.direct) &&
+          f.origin == origin &&
+          f.destination == destination &&
+          (!widget.returning || b.canTakeReturn(f, date)) &&
+          (f.date == null || DateUtils.isSameDay(f.date, date)) &&
+          f.status != 'Otkazan' &&
+          f.status != 'Završen' &&
+          NotificationService.instance.availableSeats(f, date) >= b.seatCount &&
+          (!cheap || f.price <= 110) &&
+          (airline == 'Sve aviokompanije' || f.airline == airline),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final b = widget.b;
-    final result =
-        flights
-            .where(
-              (f) =>
-                  (!direct || f.direct) &&
-                  f.origin == b.origin &&
-                  f.destination == b.destination &&
-                  (f.date == null || DateUtils.isSameDay(f.date, b.date)) &&
-                  f.status != 'Otkazan' &&
-                  f.status != 'Završen' &&
-                  NotificationService.instance.availableSeats(f, b.date) >=
-                      b.seatCount &&
-                  (!cheap || f.price <= 110) &&
-                  (airline == 'Sve aviokompanije' || f.airline == airline),
-            )
-            .toList()
-          ..sort(
-            (a, c) => sort == 'Najniža cena'
-                ? a.price.compareTo(c.price)
-                : a.departure.compareTo(c.departure),
-          );
+    final lists = SessionLists.instance;
+    final result = availableFlights(selectedDate).toList()
+      ..sort(
+        (a, c) => sort == 'Najniža cena'
+            ? a.price.compareTo(c.price)
+            : a.departure.compareTo(c.departure),
+      );
     return BookingPage(
       b: b,
-      title: b.route,
+      title: widget.returning
+          ? '${origin.split(' (').first} → ${destination.split(' (').first}'
+          : b.route,
       step: 1,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          small('${b.dateLabel} · ${b.count} putnika · ${b.cabin}'),
-          if (b.roundTrip)
+          if (widget.returning) ...[
+            small('Izaberite povratni let · ${b.count} putnika'),
+            TextButton(
+              onPressed: changeReturnDate,
+              child: const Text('Promeni datum povratka'),
+            ),
+          ] else
+            small(
+              '${b.dateLabel} · ${b.count} putnika${b.roundTrip ? '' : ' · ${b.cabin}'}',
+            ),
+          if (b.roundTrip && !widget.returning)
             spaced(
               small(
-                'Povratak: ${b.returnDate!.day}.${b.returnDate!.month}.${b.returnDate!.year}. · Probna povratna karta uključuje obrnutu rutu po istoj tarifi.',
+                'Povratak: ${b.returnDate!.day}.${b.returnDate!.month}.${b.returnDate!.year}.',
               ),
             ),
           const SizedBox(height: 20),
@@ -58,15 +109,23 @@ class _ResultsScreenState extends State<ResultsScreen> {
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, i) {
                 final d = firstDate.add(Duration(days: i));
-                final selected = DateUtils.isSameDay(b.date, d);
+                final selected = DateUtils.isSameDay(selectedDate, d);
+                int? lowestPrice;
+                for (final flight in availableFlights(d)) {
+                  if (lowestPrice == null || flight.price < lowestPrice) {
+                    lowestPrice = flight.price;
+                  }
+                }
                 return InkWell(
                   onTap: () {
-                    if (b.returnDate != null && b.returnDate!.isBefore(d)) {
+                    if (!widget.returning &&
+                        b.roundTrip &&
+                        DateUtils.dateOnly(b.returnDate!)
+                            .isBefore(DateUtils.dateOnly(d))) {
                       message(context, 'Polazak mora biti pre povratka.');
                       return;
                     }
-                    setState(() => b.date = d);
-                    b.update();
+                    selectDate(d);
                   },
                   child: Container(
                     width: 77,
@@ -84,11 +143,18 @@ class _ResultsScreenState extends State<ResultsScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          'od 89 €',
-                          style: TextStyle(
-                            color: selected ? Colors.white : green,
-                            fontWeight: FontWeight.w600,
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              lowestPrice == null
+                                  ? 'Nema letova'
+                                  : 'od $lowestPrice €',
+                              style: TextStyle(
+                                color: selected ? Colors.white : green,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -195,7 +261,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       ),
                     ),
                     items:
-                        ['Sve aviokompanije', ...flights.map((f) => f.airline)]
+                        [
+                              'Sve aviokompanije',
+                              ...flights.map((f) => f.airline).toSet(),
+                            ]
                             .map(
                               (v) => DropdownMenuItem(value: v, child: Text(v)),
                             )
@@ -228,17 +297,36 @@ class _ResultsScreenState extends State<ResultsScreen> {
           const SizedBox(height: 12),
           if (result.isEmpty)
             panel(
-              const Text(
-                'Nema letova za izabrane filtere. Promenite kriterijume.',
+              Text(
+                widget.returning
+                    ? 'Nema letova'
+                    : 'Nema letova za izabrane filtere. Promenite kriterijume.',
               ),
             ),
           for (final f in result)
             InkWell(
               onTap: () {
-                b.flight = f;
-                b.fare = 0;
+                if (widget.returning) {
+                  b.returnFlight = f;
+                  b.returnSeats.clear();
+                } else {
+                  if (b.reference != null) {
+                    b.reference = null;
+                    b.bookedTotal = null;
+                  }
+                  b.flight = f;
+                  b.fare = 0;
+                  b.seats.clear();
+                  b.returnFlight = null;
+                  b.returnSeats.clear();
+                }
                 b.update();
-                open(context, DetailsScreen(b: b));
+                open(
+                  context,
+                  b.roundTrip && !widget.returning
+                      ? ResultsScreen(b: b, returning: true)
+                      : DetailsScreen(b: b),
+                );
               },
               child: panel(
                 Column(
@@ -258,14 +346,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Sačuvaj let',
-                          onPressed: () => setState(() {
-                            b.favorites.contains(f.number)
-                                ? b.favorites.remove(f.number)
-                                : b.favorites.add(f.number);
-                          }),
+                          tooltip: lists.isFavorite(f, selectedDate)
+                              ? 'Ukloni iz omiljenih'
+                              : 'Sačuvaj let',
+                          onPressed: () => setState(
+                            () => lists.toggleFavorite(f, selectedDate),
+                          ),
                           icon: Icon(
-                            b.favorites.contains(f.number)
+                            lists.isFavorite(f, selectedDate)
                                 ? Icons.favorite
                                 : Icons.favorite_border,
                             color: green,
@@ -276,7 +364,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                     const SizedBox(height: 18),
                     flightTimes(b, f),
                     small(
-                      '${f.status} · Slobodna sedišta: ${NotificationService.instance.availableSeats(f, b.date)}',
+                      '${f.status} · Slobodna sedišta: ${NotificationService.instance.availableSeats(f, selectedDate)}',
                     ),
                     const SizedBox(height: 18),
                     const Divider(),
@@ -321,7 +409,7 @@ Widget flightTimes(Booking b, Flight f) => Row(
           f.departure,
           style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500),
         ),
-        small(b.code(b.origin)),
+        small(b.code(f.origin)),
       ],
     ),
     Flexible(
@@ -349,7 +437,7 @@ Widget flightTimes(Booking b, Flight f) => Row(
           f.arrival,
           style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500),
         ),
-        small(b.code(b.destination)),
+        small(b.code(f.destination)),
       ],
     ),
   ],

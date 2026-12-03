@@ -6,6 +6,7 @@ import 'package:aviokomopanija/services/auth_service.dart';
 import 'notifications_screen.dart';
 import 'guest_sign_in.dart';
 import 'profile_pages.dart';
+import 'session_list_screens.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onBack});
@@ -36,8 +37,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final user = AuthService.currentUser;
     if (user == null) {
-      return const GuestSignIn(
+      return GuestSignIn(
         message: 'Prijavi se ili se registruj da pristupiš svom profilu.',
+        actions: [
+          TextButton(
+            onPressed: () => openPage(const RecentDestinationsScreen()),
+            child: const Text('Nedavno pregledane destinacije'),
+          ),
+          TextButton(
+            onPressed: () => openPage(const FavoriteFlightsScreen()),
+            child: const Text('Omiljeni letovi'),
+          ),
+        ],
       );
     }
     final name = user['name'] ?? 'Gost';
@@ -58,6 +69,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'Sačuvani putnici',
         Icons.people_outline,
         () => openPage(const SavedPassengersPage()),
+      ),
+      (
+        'Nedavno pregledane destinacije',
+        Icons.history,
+        () => openPage(const RecentDestinationsScreen()),
+      ),
+      (
+        'Omiljeni letovi',
+        Icons.favorite_border,
+        () => openPage(const FavoriteFlightsScreen()),
       ),
       (
         'Načini plaćanja',

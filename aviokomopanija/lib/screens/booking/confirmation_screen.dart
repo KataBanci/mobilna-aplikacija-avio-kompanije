@@ -46,6 +46,20 @@ class ConfirmationScreen extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         reservationCard(b),
+        if (b.selectedReturnFlight != null) ...[
+          panel(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final entry in b.seats.entries)
+                  small(
+                    '${b.passengers[entry.key]['first']} ${b.passengers[entry.key]['last']} · Polazak ${entry.value} · Povratak ${b.returnSeats[entry.key]}',
+                  ),
+              ],
+            ),
+          ),
+          priceSummary(b),
+        ],
         action(
           'Pregledaj rezervaciju',
           () => open(context, ReservationScreen(b: b)),

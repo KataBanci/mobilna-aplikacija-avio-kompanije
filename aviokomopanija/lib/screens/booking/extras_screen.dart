@@ -134,7 +134,13 @@ Widget priceSummary(Booking b) => panel(
       const SizedBox(height: 8),
       Row(
         children: [
-          Expanded(child: small('Sedišta · odlazak')),
+          Expanded(
+            child: small(
+              b.selectedReturnFlight == null
+                  ? 'Sedišta · odlazak'
+                  : 'Sedišta · oba smera',
+            ),
+          ),
           Text('${b.seatCost} €'),
         ],
       ),

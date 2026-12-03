@@ -62,6 +62,9 @@ class ReservationScreen extends StatelessWidget {
                                 ? 'Beba · u krilu odrasle osobe'
                                 : 'Putnik ${i + 1} · sedište ${b.seats[i]}',
                           ),
+                          if (b.selectedReturnFlight != null &&
+                              b.returnSeats[i] != null)
+                            small('Povratak · sedište ${b.returnSeats[i]}'),
                         ],
                       ),
                     ),
@@ -204,8 +207,12 @@ Widget reservationCard(Booking b) => panel(
         '${b.flight.number} · ${b.flight.duration} · ${b.flight.direct ? 'Direktan let' : '1 presedanje'}',
       ),
       const SizedBox(height: 5),
-      small('${['Osnovni', 'Standardni', 'Fleksibilni'][b.fare]} · ${b.cabin}'),
-      if (b.roundTrip) ...[
+      small(
+        b.selectedReturnFlight == null
+            ? '${b.fareName(b.fare)} · ${b.cabin}'
+            : b.fareName(b.fare),
+      ),
+      if (b.roundTrip && b.returnDate != null) ...[
         const Divider(height: 24, color: Color(0xFFE8EBE5)),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -225,11 +232,16 @@ Widget reservationCard(Booking b) => panel(
                     ),
                   ),
                   small(
-                    '${b.returnDate!.day}.${b.returnDate!.month}.${b.returnDate!.year}. · ${b.code(b.destination)} → ${b.code(b.origin)}',
+                    '${dateLabel(b.returnDate!)} · ${b.code(b.returnFlight?.origin ?? b.destination)} → ${b.code(b.returnFlight?.destination ?? b.origin)}',
                   ),
-                  small(
-                    '${b.flight.departure} – ${b.flight.arrival} · probni raspored',
-                  ),
+                  if (b.selectedReturnFlight case final returning?)
+                    small(
+                      '${returning.airline} · ${returning.number} · ${returning.departure} – ${returning.arrival}',
+                    )
+                  else
+                    small(
+                      '${b.flight.departure} – ${b.flight.arrival} · probni raspored',
+                    ),
                 ],
               ),
             ),

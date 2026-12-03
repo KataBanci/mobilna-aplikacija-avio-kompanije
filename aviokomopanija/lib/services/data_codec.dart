@@ -76,6 +76,7 @@ Map<String, dynamic> bookingData(Booking b) => {
   'infants': b.infants,
   'cabin': b.cabin,
   'flight': flightData(b.flight),
+  'returnFlight': b.returnFlight == null ? null : flightData(b.returnFlight!),
   'fare': b.fare,
   'reference': b.reference,
   'flightStatus': b.flightStatus,
@@ -84,6 +85,7 @@ Map<String, dynamic> bookingData(Booking b) => {
   'total': b.total,
   'extras': b.extras.toList(),
   'seats': b.seats.map((key, value) => MapEntry('$key', value)),
+  'returnSeats': b.returnSeats.map((key, value) => MapEntry('$key', value)),
   'passengers': b.passengers,
   'history': b.history,
 };
@@ -99,6 +101,9 @@ Booking bookingFromData(Map<String, dynamic> d) {
     ..infants = d['infants']
     ..cabin = d['cabin']
     ..flight = flightFromData(Map<String, dynamic>.from(d['flight']))
+    ..returnFlight = d['returnFlight'] == null
+        ? null
+        : flightFromData(Map<String, dynamic>.from(d['returnFlight']))
     ..fare = d['fare']
     ..reference = d['reference']
     ..flightStatus = d['flightStatus']
@@ -111,6 +116,11 @@ Booking bookingFromData(Map<String, dynamic> d) {
   );
   b.passengers.addAll(
     (d['passengers'] as List).map((p) => Map<String, String>.from(p)),
+  );
+  b.returnSeats.addAll(
+    (d['returnSeats'] as Map? ?? {}).map(
+      (k, v) => MapEntry(int.parse(k), v as String),
+    ),
   );
   b.history.addAll(List<String>.from(d['history']));
   return b;
