@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1068014329032",
+    "project_id": "aviokompanija-df04e",
+    "storage_bucket": "aviokompanija-df04e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1068014329032:android:dd3478c9ae2ebe8e2299fd",
+        "android_client_info": {
+          "package_name": "com.example.aviokomopanija"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB3xAa3IkObQm1IqHit_74K4YUwNep0nFc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

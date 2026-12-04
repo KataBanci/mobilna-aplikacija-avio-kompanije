@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/gestures.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:aviokomopanija/consts/app_colors.dart';
 import 'package:aviokomopanija/screens/welcome_screen.dart';
 import 'package:aviokomopanija/screens/cities_screen.dart';
@@ -9,11 +10,47 @@ import 'services/local_database.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Inicijalizacija Firebase-a
+  try {
+    await Firebase.initializeApp();
+    debugPrint('Firebase je uspešno povezan.');
+  } catch (e) {
+    debugPrint('Greška pri povezivanju Firebase-a: $e');
+
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Povezivanje sa Firebase-om nije uspelo.'),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: main,
+                    child: const Text('Pokušaj ponovo'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
+
+  // Inicijalizacija lokalne baze podataka
   try {
     await LocalDatabase.initialize();
   } catch (_) {
     runApp(
       MaterialApp(
+        debugShowCheckedModeBanner: false,
         home: Scaffold(
           body: Center(
             child: Padding(
@@ -38,6 +75,7 @@ Future<void> main() async {
     );
     return;
   }
+
   runApp(const MyApp());
 }
 
