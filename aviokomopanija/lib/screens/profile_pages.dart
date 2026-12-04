@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../widgets/firebase_action.dart';
 import 'booking_screens.dart' show validatePhone;
 
 class ProfilePage extends StatelessWidget {
@@ -37,9 +38,8 @@ class PersonalDetailsPage extends StatelessWidget {
       fields: [user['name']!, AuthService.phone],
       labels: const ['Ime i prezime', 'Broj telefona'],
       email: user['email'],
-      onSave: (values) {
-        AuthService.updatePersonalDetails(values[0], values[1]);
-      },
+      onSave: (values) =>
+          AuthService.updatePersonalDetails(values[0], values[1]),
     );
   }
 }
@@ -56,7 +56,7 @@ class _ProfileForm extends StatefulWidget {
   final String title;
   final List<String> fields;
   final List<String> labels;
-  final ValueChanged<List<String>> onSave;
+  final Future<void> Function(List<String>) onSave;
   final String? email;
 
   @override
@@ -65,7 +65,62 @@ class _ProfileForm extends StatefulWidget {
 
 class _ProfileFormState extends State<_ProfileForm> {
   final _form = GlobalKey<FormState>();
+  bool _saving = false;
   late final _values = List<String>.of(widget.fields);
+
+  Future<void> _changeEmail() async {
+    var email = '';
+    var password = '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Promena imejl adrese'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'Novi imejl'),
+              onChanged: (value) => email = value,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Trenutna lozinka'),
+              onChanged: (value) => password = value,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Otkaži'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Pošalji potvrdu'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _saving = true);
+    final sent = await firebaseAction(
+      context,
+      () => AuthService.changeEmail(email, password),
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (sent) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Potvrdite novu adresu putem imejla, pa se ponovo prijavite.',
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ProfilePage(
@@ -80,6 +135,10 @@ class _ProfileFormState extends State<_ProfileForm> {
               InputDecorator(
                 decoration: const InputDecoration(labelText: 'Imejl'),
                 child: Text(email),
+              ),
+              TextButton(
+                onPressed: _saving ? null : _changeEmail,
+                child: const Text('Promeni imejl'),
               ),
               const SizedBox(height: 16),
             ],
@@ -104,13 +163,24 @@ class _ProfileFormState extends State<_ProfileForm> {
               ),
               const SizedBox(height: 16),
             ],
+            if (_saving) const LinearProgressIndicator(),
             FilledButton(
-              onPressed: () {
-                if (!_form.currentState!.validate()) return;
-                _form.currentState!.save();
-                widget.onSave(_values);
-                Navigator.pop(context, true);
-              },
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      if (!_form.currentState!.validate()) return;
+                      _form.currentState!.save();
+                      setState(() => _saving = true);
+                      final saved = await firebaseAction(
+                        context,
+                        () => widget.onSave(_values),
+                      );
+                      if (!mounted) return;
+                      setState(() => _saving = false);
+                      if (saved && context.mounted) {
+                        Navigator.pop(context, true);
+                      }
+                    },
               child: const Text('Sačuvaj'),
             ),
           ],
@@ -128,7 +198,8 @@ class SavedPassengersPage extends StatefulWidget {
 }
 
 class _SavedPassengersPageState extends State<SavedPassengersPage> {
-  final _passengers = AuthService.savedPassengers;
+  final _passengers = List<Map<String, String>>.of(AuthService.savedPassengers);
+  bool _removing = false;
 
   Future<void> _edit([int? index]) async {
     final passenger = index == null ? null : _passengers[index];
@@ -138,14 +209,18 @@ class _SavedPassengersPageState extends State<SavedPassengersPage> {
           title: index == null ? 'Dodaj putnika' : 'Izmeni putnika',
           fields: [passenger?['first'] ?? '', passenger?['last'] ?? ''],
           labels: const ['Ime', 'Prezime'],
-          onSave: (values) {
+          onSave: (values) async {
+            final updated = List<Map<String, String>>.of(_passengers);
             final entry = {'first': values[0], 'last': values[1]};
             if (index == null) {
-              _passengers.add(entry);
+              updated.add(entry);
             } else {
-              _passengers[index] = entry;
+              updated[index] = entry;
             }
-            AuthService.savePassengers(_passengers);
+            await AuthService.savePassengers(updated);
+            _passengers
+              ..clear()
+              ..addAll(updated);
           },
         ),
       ),
@@ -154,6 +229,7 @@ class _SavedPassengersPageState extends State<SavedPassengersPage> {
   }
 
   Future<void> _remove(int index) async {
+    if (_removing) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -171,8 +247,21 @@ class _SavedPassengersPageState extends State<SavedPassengersPage> {
       ),
     );
     if (!mounted || confirmed != true) return;
-    setState(() => _passengers.removeAt(index));
-    AuthService.savePassengers(_passengers);
+    setState(() => _removing = true);
+    final updated = List<Map<String, String>>.of(_passengers)..removeAt(index);
+    final saved = await firebaseAction(
+      context,
+      () => AuthService.savePassengers(updated),
+    );
+    if (!mounted) return;
+    setState(() {
+      _removing = false;
+      if (saved) {
+        _passengers
+          ..clear()
+          ..addAll(updated);
+      }
+    });
   }
 
   @override
@@ -185,16 +274,16 @@ class _SavedPassengersPageState extends State<SavedPassengersPage> {
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.person_outline),
           title: Text('${_passengers[i]['first']} ${_passengers[i]['last']}'),
-          onTap: () => _edit(i),
+          onTap: _removing ? null : () => _edit(i),
           trailing: IconButton(
             tooltip: 'Ukloni putnika',
-            onPressed: () => _remove(i),
+            onPressed: _removing ? null : () => _remove(i),
             icon: const Icon(Icons.delete_outline),
           ),
         ),
       const SizedBox(height: 16),
       FilledButton.icon(
-        onPressed: () => _edit(),
+        onPressed: _removing ? null : () => _edit(),
         icon: const Icon(Icons.person_add_outlined),
         label: const Text('Dodaj putnika'),
       ),
@@ -210,18 +299,24 @@ class PaymentMethodsPage extends StatefulWidget {
 }
 
 class _PaymentMethodsPageState extends State<PaymentMethodsPage> {
+  bool saving = false;
   @override
   Widget build(BuildContext context) => ProfilePage(
     title: 'Načini plaćanja',
     children: [
       const Text('Izaberite podrazumevani način probnog plaćanja.'),
       const SizedBox(height: 12),
+      if (saving) const LinearProgressIndicator(),
       RadioGroup<String>(
         groupValue: AuthService.preferredPaymentMethod,
-        onChanged: (method) {
-          if (method != null) {
-            setState(() => AuthService.setPreferredPaymentMethod(method));
-          }
+        onChanged: (method) async {
+          if (method == null || saving) return;
+          setState(() => saving = true);
+          await firebaseAction(
+            context,
+            () => AuthService.setPreferredPaymentMethod(method),
+          );
+          if (mounted) setState(() => saving = false);
         },
         child: Column(
           children: [
@@ -242,19 +337,28 @@ class LoyaltyPage extends StatefulWidget {
 }
 
 class _LoyaltyPageState extends State<LoyaltyPage> {
+  bool saving = false;
   @override
   Widget build(BuildContext context) => ProfilePage(
     title: 'Program lojalnosti',
     children: [
       const Text('Demonstraciono članstvo u programu AirVista.'),
       const SizedBox(height: 12),
+      if (saving) const LinearProgressIndicator(),
       SwitchListTile(
         title: const Text('Članstvo'),
         subtitle: Text(AuthService.loyaltyMember ? 'Aktivno' : 'Neaktivno'),
         value: AuthService.loyaltyMember,
-        onChanged: (member) {
-          setState(() => AuthService.setLoyaltyMembership(member));
-        },
+        onChanged: saving
+            ? null
+            : (member) async {
+                setState(() => saving = true);
+                await firebaseAction(
+                  context,
+                  () => AuthService.setLoyaltyMembership(member),
+                );
+                if (mounted) setState(() => saving = false);
+              },
       ),
     ],
   );

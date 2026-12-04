@@ -7,6 +7,7 @@ import 'notifications_screen.dart';
 import 'guest_sign_in.dart';
 import 'profile_pages.dart';
 import 'session_list_screens.dart';
+import '../widgets/firebase_action.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onBack});
@@ -18,8 +19,15 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  void logout(BuildContext context) {
-    AuthService.logout();
+  bool signingOut = false;
+
+  Future<void> logout(BuildContext context) async {
+    if (signingOut) return;
+    setState(() => signingOut = true);
+    final result = await firebaseAction(context, AuthService.logout);
+    if (!mounted) return;
+    setState(() => signingOut = false);
+    if (!result || !context.mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),

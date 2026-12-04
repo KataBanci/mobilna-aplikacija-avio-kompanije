@@ -9,9 +9,6 @@ class MyValidators {
       ? 'Unesi ispravan imejl.'
       : null;
 
-  static String? loginEmailValidator(String? value) =>
-      value?.trim().toLowerCase() == 'admin' ? null : emailValidator(value);
-
   static String? loginPasswordValidator(String? value) =>
       value == null || value.isEmpty ? 'Unesi lozinku.' : null;
 

@@ -18,6 +18,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final confirmController = TextEditingController();
   bool hidePassword = true;
   String? error;
+  bool busy = false;
 
   @override
   void dispose() {
@@ -28,19 +29,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void register() {
-    if (!formKey.currentState!.validate()) return;
-    final result = AuthService.register(
+  Future<void> register() async {
+    if (busy || !formKey.currentState!.validate()) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final result = await AuthService.register(
       nameController.text,
       emailController.text,
       passwordController.text,
     );
+    if (!mounted) return;
+    setState(() => busy = false);
     if (result != null) {
       setState(() => error = result);
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Demo nalog je kreiran. Sada se prijavi.')),
+      const SnackBar(content: Text('Nalog je kreiran. Sada se prijavi.')),
     );
     Navigator.pushReplacement(
       context,
@@ -50,104 +57,110 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Registracija')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Tvoje putovanje počinje ovde.',
-                  style: TextStyle(fontFamily: 'serif', fontSize: 30),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Demo nalog se briše restartom aplikacije. Koristi probni imejl i lozinku.',
-                  style: TextStyle(color: Colors.black54),
-                ),
-                const SizedBox(height: 24),
-                TextFormField(
-                  controller: nameController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Ime i prezime',
-                    prefixIcon: Icon(Icons.person_outline),
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Registracija')),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Tvoje putovanje počinje ovde.',
+                    style: TextStyle(fontFamily: 'serif', fontSize: 30),
                   ),
-                  validator: MyValidators.displayNameValidator,
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Imejl',
-                    prefixIcon: Icon(Icons.mail_outline),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Unesi podatke za svoj AirVista nalog.',
+                    style: TextStyle(color: Colors.black54),
                   ),
-                  validator: MyValidators.emailValidator,
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: passwordController,
-                  obscureText: hidePassword,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: 'Lozinka',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: PasswordVisibilityButton(
-                      isHidden: hidePassword,
-                      onPressed: () =>
-                          setState(() => hidePassword = !hidePassword),
+                  const SizedBox(height: 24),
+                  TextFormField(
+                    controller: nameController,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Ime i prezime',
+                      prefixIcon: Icon(Icons.person_outline),
                     ),
+                    validator: MyValidators.displayNameValidator,
                   ),
-                  validator: MyValidators.passwordValidator,
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: confirmController,
-                  obscureText: hidePassword,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Potvrda lozinke',
-                    prefixIcon: Icon(Icons.lock_outline),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Imejl',
+                      prefixIcon: Icon(Icons.mail_outline),
+                    ),
+                    validator: MyValidators.emailValidator,
                   ),
-                  validator: (value) => MyValidators.repeatPasswordValidator(
-                    value,
-                    passwordController.text,
-                  ),
-                  onFieldSubmitted: (_) => register(),
-                ),
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Text(
-                      error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: passwordController,
+                    obscureText: hidePassword,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: 'Lozinka',
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: PasswordVisibilityButton(
+                        isHidden: hidePassword,
+                        onPressed: () =>
+                            setState(() => hidePassword = !hidePassword),
                       ),
                     ),
+                    validator: MyValidators.passwordValidator,
                   ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: register,
-                  child: const Text('Registruj se'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const LoginScreen(),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: confirmController,
+                    obscureText: hidePassword,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Potvrda lozinke',
+                      prefixIcon: Icon(Icons.lock_outline),
                     ),
+                    validator: (value) => MyValidators.repeatPasswordValidator(
+                      value,
+                      passwordController.text,
+                    ),
+                    onFieldSubmitted: (_) => register(),
                   ),
-                  child: const Text('Već imaš nalog? Prijavi se'),
-                ),
-              ],
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text(
+                        error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 24),
+                  if (busy) const LinearProgressIndicator(),
+                  FilledButton(
+                    onPressed: busy ? null : register,
+                    child: const Text('Registruj se'),
+                  ),
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const LoginScreen(),
+                            ),
+                          ),
+                    child: const Text('Već imaš nalog? Prijavi se'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

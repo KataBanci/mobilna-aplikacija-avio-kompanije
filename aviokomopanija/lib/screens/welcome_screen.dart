@@ -3,7 +3,6 @@ import 'package:aviokomopanija/consts/app_colors.dart';
 import 'package:aviokomopanija/screens/home_screen.dart';
 import 'package:aviokomopanija/screens/auth/login.dart';
 import 'package:aviokomopanija/screens/auth/register.dart';
-import 'package:aviokomopanija/services/auth_service.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -70,7 +69,6 @@ class WelcomeScreen extends StatelessWidget {
               ),
               TextButton(
                 onPressed: () {
-                  AuthService.logout();
                   Navigator.push(
                     context,
                     MaterialPageRoute<void>(
@@ -83,32 +81,12 @@ class WelcomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               const Divider(),
-              const Text(
-                'DEMO VERZIJA',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 2,
-                  color: AppColors.lightPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Dva probna naloga dostupna su pri svakom pokretanju. '
-                'Novoregistrovani nalozi važe do restarta aplikacije.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.5,
-                  color: Colors.black54,
-                ),
-              ),
               TextButton.icon(
                 onPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute<void>(
-                      builder: (_) => const LoginScreen(),
+                      builder: (_) => const LoginScreen(adminOnly: true),
                     ),
                   );
                 },
