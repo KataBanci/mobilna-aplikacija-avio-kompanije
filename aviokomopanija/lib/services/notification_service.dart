@@ -3,23 +3,61 @@ import 'package:flutter/foundation.dart';
 import '../models/booking.dart';
 import 'auth_service.dart';
 import 'data_codec.dart';
+import 'firebase_reservations.dart';
 
 class AppNotification {
   final String owner, title, body;
   final DateTime createdAt;
-  final Booking? booking;
+  Booking? booking;
+  final String? id, reference;
   bool isRead = false;
   AppNotification(
     this.owner,
     this.title,
     this.body, {
     this.booking,
+    this.id,
+    this.reference,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 }
 
 class NotificationService extends ChangeNotifier {
   static final instance = NotificationService();
+  FirebaseReservations? remote;
+  bool loadingPrivateData = false;
+  String? privateDataError;
+
+  void privateDataStatus({required bool loading, String? error}) {
+    if (loadingPrivateData == loading && privateDataError == error) return;
+    loadingPrivateData = loading;
+    privateDataError = error;
+    notifyListeners();
+  }
+
+  void initialize() => (remote ??= FirebaseReservations(this)).start();
+  void replaceBookings(Iterable<(String, Booking)> entries) {
+    _bookings
+      ..clear()
+      ..addEntries(entries.map((e) => MapEntry(e.$2.reference!, e)));
+    for (final item in _items) {
+      item.booking = _bookings[item.reference]?.$2;
+    }
+    notifyListeners();
+  }
+
+  void replaceNotifications(Iterable<AppNotification> entries) {
+    _items
+      ..clear()
+      ..addAll(
+        entries.toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+      );
+    for (final item in _items) {
+      item.booking = _bookings[item.reference]?.$2;
+    }
+    notifyListeners();
+  }
+
   final List<AppNotification> _items = [];
   final Map<String, (String, Booking)> _bookings = {};
   List<(String, Booking)> get bookings => List.unmodifiable(_bookings.values);
@@ -72,38 +110,46 @@ class NotificationService extends ChangeNotifier {
 
   bool sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
-  Set<String> occupiedSeats(Booking b, {bool returning = false}) => bookings
-      .where((e) => e.$2.reference != b.reference && e.$2.status != 'Otkazana')
-      .expand((e) => e.$2.segments)
-      .where(
-        (segment) =>
-            segment.flight.number ==
-                (returning ? b.returnFlight!.number : b.flight.number) &&
-            sameDay(segment.date, returning ? b.returnDate! : b.date),
-      )
-      .expand((segment) => segment.seats.values)
-      .toSet();
-  int availableSeats(Flight f, DateTime date) =>
-      f.capacity -
+  Set<String> occupiedSeats(Booking b, {bool returning = false}) =>
+      remote?.occupied(
+        returning ? b.returnFlight! : b.flight,
+        returning ? b.returnDate! : b.date,
+      ) ??
       bookings
-          .where((e) => e.$2.status != 'Otkazana')
-          .fold<int>(
-            0,
-            (total, e) =>
-                total +
-                e.$2.seatCount *
-                    e.$2.segments
-                        .where(
-                          (segment) =>
-                              segment.flight.number == f.number &&
-                              sameDay(segment.date, date),
-                        )
-                        .length,
-          );
+          .where(
+            (e) => e.$2.reference != b.reference && e.$2.status != 'Otkazana',
+          )
+          .expand((e) => e.$2.segments)
+          .where(
+            (segment) =>
+                segment.flight.number ==
+                    (returning ? b.returnFlight!.number : b.flight.number) &&
+                sameDay(segment.date, returning ? b.returnDate! : b.date),
+          )
+          .expand((segment) => segment.seats.values)
+          .toSet();
+  int availableSeats(Flight f, DateTime date) => remote != null
+      ? f.capacity - remote!.occupied(f, date).length
+      : f.capacity -
+            bookings
+                .where((e) => e.$2.status != 'Otkazana')
+                .fold<int>(
+                  0,
+                  (total, e) =>
+                      total +
+                      e.$2.seatCount *
+                          e.$2.segments
+                              .where(
+                                (segment) =>
+                                    segment.flight.number == f.number &&
+                                    sameDay(segment.date, date),
+                              )
+                              .length,
+                );
 
   Set<int> unavailableSelectedSeats(Booking b, {bool returning = false}) {
     final flight = returning ? b.returnFlight! : b.flight;
-    final current = flights.where((f) => f.number == flight.number).firstOrNull;
+    final current = flights.where((f) => f.key == flight.key).firstOrNull;
     final seats = returning ? b.returnSeats : b.seats;
     final occupied = occupiedSeats(b, returning: returning);
     return {
@@ -114,7 +160,7 @@ class NotificationService extends ChangeNotifier {
     };
   }
 
-  String? validateBooking(Booking b) {
+  String? validateBooking(Booking b, {bool checkOccupancy = true}) {
     if (b.roundTrip && (b.returnFlight == null || b.returnDate == null)) {
       return 'Izaberite povratni let.';
     }
@@ -122,7 +168,7 @@ class NotificationService extends ChangeNotifier {
       final returning = identical(segment.seats, b.returnSeats);
       final label = returning ? 'Povratni let' : 'Polazni let';
       final current = flights
-          .where((f) => f.number == segment.flight.number)
+          .where((f) => f.key == segment.flight.key)
           .firstOrNull;
       if (current == null ||
           current.status == 'Otkazan' ||
@@ -137,10 +183,12 @@ class NotificationService extends ChangeNotifier {
           (returning && !b.canTakeReturn(current, segment.date))) {
         return '$label je promenjen. Ponovite pretragu.';
       }
-      if (availableSeats(current, segment.date) < b.seatCount) {
+      if (checkOccupancy &&
+          availableSeats(current, segment.date) < b.seatCount) {
         return '$label: nema dovoljno slobodnih sedišta.';
       }
-      if (unavailableSelectedSeats(b, returning: returning).isNotEmpty) {
+      if (checkOccupancy &&
+          unavailableSelectedSeats(b, returning: returning).isNotEmpty) {
         return '$label: izabrano sedište je zauzeto ili više nije dostupno.';
       }
       if (segment.seats.length != b.seatCount ||
@@ -155,7 +203,8 @@ class NotificationService extends ChangeNotifier {
     return null;
   }
 
-  String? completeBooking(Booking b) {
+  Future<String?> completeBooking(Booking b) async {
+    if (remote != null) return remote!.complete(b);
     if (b.reference != null && _bookings.containsKey(b.reference)) return null;
     final error = validateBooking(b);
     if (error != null) return error;
@@ -179,7 +228,8 @@ class NotificationService extends ChangeNotifier {
         departure.isAfter(DateTime.now());
   }
 
-  void setBookingStatus(Booking b, String status) {
+  Future<void> setBookingStatus(Booking b, String status) async {
+    if (remote != null) return remote!.setStatus(b, status);
     if (!AuthService.isAdmin || b.status == status) return;
     if (b.status == 'Otkazana') {
       throw StateError('Otkazana rezervacija ne može ponovo da se potvrdi.');
@@ -205,7 +255,8 @@ class NotificationService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateFlight(Flight previous, Flight next) {
+  Future<void> updateFlight(Flight previous, Flight next) async {
+    if (remote != null) return remote!.updateFlight(previous, next);
     if (!AuthService.isAdmin) return;
     for (final entry in bookings) {
       final b = entry.$2;
@@ -236,6 +287,7 @@ class NotificationService extends ChangeNotifier {
         date: next.date,
         arrivalDate: next.arrivalDate,
         capacity: next.capacity,
+        id: next.key,
       );
       if (returning) {
         b.returnFlight = updated;
@@ -270,26 +322,37 @@ class NotificationService extends ChangeNotifier {
     notifyListeners();
   }
 
-  String get owner => AuthService.currentUser?['email'] ?? 'guest';
+  String get owner =>
+      (remote == null
+          ? (AuthService.currentUser?['email'])
+          : AuthService.uid) ??
+      'guest';
   List<AppNotification> get items => List.unmodifiable(
     _items.where((n) => n.owner == owner).toList().reversed,
   );
   bool get hasUnread => items.any((n) => !n.isRead);
 
-  void markRead(AppNotification item) {
+  Future<void> markRead(AppNotification item) async {
+    if (remote != null) return remote!.markRead([item]);
     if (item.owner != owner) return;
     item.isRead = true;
     notifyListeners();
   }
 
-  void markAllRead() {
+  Future<void> markAllRead() async {
+    if (remote != null) return remote!.markRead(items);
     for (final item in items) {
       item.isRead = true;
     }
     notifyListeners();
   }
 
-  void confirmBooking(Booking source) {
+  Future<void> confirmBooking(Booking source) async {
+    if (remote != null) {
+      final error = await completeBooking(source);
+      if (error != null) throw StateError(error);
+      return;
+    }
     final reference = source.reference;
     if (reference == null || _bookings.containsKey(reference)) return;
     if (source.roundTrip && validateBooking(source) != null) return;
@@ -335,7 +398,8 @@ class NotificationService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void refreshReminders() {
+  Future<void> refreshReminders() async {
+    if (remote != null) return remote!.reminders();
     final tomorrow = DateTime.now().add(const Duration(days: 1));
     var changed = false;
     for (final entry in _bookings.values) {
@@ -364,14 +428,24 @@ class NotificationService extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  int send({
+  Future<int> send({
     required String title,
     required String body,
     String? flightNumber,
     String? departure,
     bool cancelled = false,
     String? recipientEmail,
-  }) {
+  }) async {
+    if (remote != null) {
+      return remote!.send(
+        title,
+        body,
+        flightNumber,
+        departure,
+        cancelled,
+        recipientEmail,
+      );
+    }
     if (AuthService.currentUser?['role'] != 'admin') return 0;
     var sent = 0;
     if (flightNumber == null) {
@@ -409,6 +483,7 @@ class NotificationService extends ChangeNotifier {
             date: f.date,
             arrivalDate: f.arrivalDate,
             capacity: f.capacity,
+            id: f.key,
           );
           if (returning) {
             b.returnFlight = updated;

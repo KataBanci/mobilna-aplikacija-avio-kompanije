@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/firebase_action.dart';
+
 import '../services/notification_service.dart';
 import '../services/auth_service.dart';
 import 'booking_screens.dart';
@@ -14,19 +16,26 @@ class NotificationBell extends StatefulWidget {
 
 class _NotificationBellState extends State<NotificationBell> {
   Timer? timer;
+  bool refreshing = false;
+
+  Future<void> refresh() async {
+    if (!mounted || refreshing || AuthService.currentUser == null) return;
+    refreshing = true;
+    try {
+      await firebaseAction(
+        context,
+        NotificationService.instance.refreshReminders,
+      );
+    } finally {
+      refreshing = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && AuthService.currentUser != null) {
-        NotificationService.instance.refreshReminders();
-      }
-    });
-    timer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (AuthService.currentUser != null) {
-        NotificationService.instance.refreshReminders();
-      }
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => refresh());
+    timer = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
   }
 
   @override
@@ -81,12 +90,24 @@ class NotificationsScreen extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
-                    onPressed: service.hasUnread ? service.markAllRead : null,
+                    onPressed: service.hasUnread
+                        ? () => firebaseAction(context, service.markAllRead)
+                        : null,
                     icon: const Icon(Icons.done_all),
                     label: const Text('Označi sve kao pročitano'),
                   ),
                 ),
-                if (service.items.isEmpty) ...[
+                if (service.loadingPrivateData) const LinearProgressIndicator(),
+                if (service.privateDataError case final error?) ...[
+                  Text(error),
+                  TextButton(
+                    onPressed: service.remote!.session,
+                    child: const Text('Pokušaj ponovo'),
+                  ),
+                ],
+                if (service.items.isEmpty &&
+                    !service.loadingPrivateData &&
+                    service.privateDataError == null) ...[
                   const SizedBox(height: 80),
                   const Icon(
                     Icons.notifications_none_rounded,
@@ -136,7 +157,7 @@ class NotificationsScreen extends StatelessWidget {
                               child: Icon(Icons.circle, size: 8, color: green),
                             ),
                       onTap: () {
-                        service.markRead(item);
+                        firebaseAction(context, () => service.markRead(item));
                         if (item.booking != null) {
                           open(context, ReservationScreen(b: item.booking!));
                         } else {

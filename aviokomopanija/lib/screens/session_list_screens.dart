@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/firebase_action.dart';
+
 import '../services/catalog_service.dart';
 import '../services/session_lists.dart';
 import 'cities_screen.dart';
@@ -81,8 +83,14 @@ class FavoriteFlightsScreen extends StatefulWidget {
 }
 
 class _FavoriteFlightsScreenState extends State<FavoriteFlightsScreen> {
+  bool removingFavorite = false;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: CatalogService.instance,
+    builder: (context, _) => _favorites(context),
+  );
+
+  Widget _favorites(BuildContext context) {
     final lists = SessionLists.instance;
     final favorites = lists.favoriteFlights;
     final dates = MaterialLocalizations.of(context);
@@ -119,8 +127,18 @@ class _FavoriteFlightsScreenState extends State<FavoriteFlightsScreen> {
                           trailing: IconButton(
                             tooltip: 'Ukloni iz omiljenih',
                             icon: const Icon(Icons.favorite),
-                            onPressed: () =>
-                                setState(() => lists.removeFavorite(saved)),
+                            onPressed: removingFavorite
+                                ? null
+                                : () async {
+                                    setState(() => removingFavorite = true);
+                                    await firebaseAction(
+                                      context,
+                                      () => lists.removeFavorite(saved),
+                                    );
+                                    if (mounted) {
+                                      setState(() => removingFavorite = false);
+                                    }
+                                  },
                           ),
                         ),
                       ),
