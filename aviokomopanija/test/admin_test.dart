@@ -1,3 +1,5 @@
+import 'test_accounts.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -6,7 +8,9 @@ import 'package:aviokomopanija/models/booking.dart';
 import 'package:aviokomopanija/models/city.dart';
 import 'package:aviokomopanija/services/auth_service.dart';
 import 'package:aviokomopanija/services/catalog_service.dart';
-import 'package:aviokomopanija/services/local_database.dart';
+
+import 'catalog_snapshot.dart';
+
 import 'package:aviokomopanija/services/notification_service.dart';
 import 'package:aviokomopanija/screens/admin/admin_screen.dart';
 import 'package:aviokomopanija/screens/admin/management_screens.dart';
@@ -15,9 +19,9 @@ import 'package:aviokomopanija/screens/booking_screens.dart';
 import 'package:aviokomopanija/screens/cities_screen.dart';
 
 Map<String, dynamic> snapshot() =>
-    jsonDecode(jsonEncode(LocalDatabase.snapshot())) as Map<String, dynamic>;
-void admin() => AuthService.login('admin', 'admin123');
-void user() => AuthService.login('katabancsi@gmail.com', 'mennifog04');
+    jsonDecode(jsonEncode(CatalogSnapshot.snapshot())) as Map<String, dynamic>;
+void admin() => AuthService.login('admin@example.test', 'admin123');
+void user() => AuthService.login('putnik@example.test', 'putnik1234');
 Booking reserve(String reference, {DateTime? date, String seat = '4D'}) {
   final b = Booking()..reference = reference;
   if (date != null) b.date = date;
@@ -30,40 +34,49 @@ Booking reserve(String reference, {DateTime? date, String seat = '4D'}) {
 }
 
 void main() {
+  setUp(TestAccounts.install);
   late Map<String, dynamic> original;
   setUp(() {
     original = snapshot();
     AuthService.logout();
   });
   tearDown(() {
-    LocalDatabase.restore(original);
+    CatalogSnapshot.restore(original);
     AuthService.logout();
   });
 
-  test('Blokiranje sprečava prijavu; javni podaci ne sadrže lozinke', () {
+  test('Blokiranje sprečava prijavu; javni podaci ne sadrže lozinke', () async {
     admin();
     expect(AuthService.users.every((u) => !u.containsKey('password')), isTrue);
-    AuthService.setBlocked('katabancsi@gmail.com', true);
-    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isFalse);
+    AuthService.setBlocked('putnik@example.test', true);
+    expect(
+      await AuthService.login('putnik@example.test', 'putnik1234'),
+      isNotNull,
+    );
     expect(AuthService.currentUser, isNull);
     admin();
-    AuthService.setBlocked('admin', true);
+    AuthService.setBlocked('admin@example.test', true);
     expect(
-      AuthService.users.firstWhere((u) => u['email'] == 'admin')['status'],
+      AuthService.users.firstWhere(
+        (u) => u['email'] == 'admin@example.test',
+      )['status'],
       'Aktivan',
     );
-    AuthService.setBlocked('katabancsi@gmail.com', false);
-    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
+    AuthService.setBlocked('putnik@example.test', false);
+    expect(
+      await AuthService.login('putnik@example.test', 'putnik1234'),
+      isNull,
+    );
   });
 
-  test('Slanje određenom korisniku, letu i svim korisnicima', () {
+  test('Slanje određenom korisniku, letu i svim korisnicima', () async {
     final service = NotificationService.instance;
     AuthService.register('Maja Petrović', 'maja@example.com', 'test12345');
     user();
     reserve('TARGETED');
     admin();
     expect(
-      service.send(
+      await service.send(
         title: 'Lično',
         body: 'Za Maju',
         recipientEmail: 'maja@example.com',
@@ -71,14 +84,14 @@ void main() {
       1,
     );
     expect(
-      service.send(
+      await service.send(
         title: 'Let',
         body: 'Za putnike',
         flightNumber: flights.first.number,
       ),
       1,
     );
-    expect(service.send(title: 'Svi', body: 'Ponuda'), 2);
+    expect(await service.send(title: 'Svi', body: 'Ponuda'), 2);
     user();
     expect(service.items.any((n) => n.title == 'Lično'), isFalse);
     expect(
@@ -92,7 +105,7 @@ void main() {
     expect(service.items.any((n) => n.title == 'Let'), isFalse);
   });
 
-  test('Promena leta obaveštava putnike i čuva kupljenu cenu; otkazivanje oslobađa sedišta', () {
+  test('Promena leta obaveštava putnike i čuva kupljenu cenu; otkazivanje oslobađa sedišta', () async {
     final service = NotificationService.instance;
     user();
     final b = reserve('FLIGHT-CHANGE');
@@ -132,42 +145,45 @@ void main() {
     expect(b.history.length, 3);
   });
 
-  test('Otkazivanje rezervacije oslobađa sedište samo na njenom datumu', () {
-    final service = NotificationService.instance;
-    user();
-    final first = reserve('CANCEL-FIRST');
-    final next = reserve(
-      'CANCEL-NEXT',
-      date: first.date.add(const Duration(days: 1)),
-    );
-    final draft = Booking()..date = first.date;
-    expect(
-      service.availableSeats(first.flight, first.date),
-      first.flight.capacity - 1,
-    );
-    admin();
-    service.setBookingStatus(first, 'Otkazana');
-    expect(service.occupiedSeats(draft), isEmpty);
-    expect(
-      service.availableSeats(first.flight, first.date),
-      first.flight.capacity,
-    );
-    draft.date = next.date;
-    expect(service.occupiedSeats(draft), contains('4D'));
-    expect(
-      () => service.setBookingStatus(first, 'Potvrđena'),
-      throwsStateError,
-    );
-  });
+  test(
+    'Otkazivanje rezervacije oslobađa sedište samo na njenom datumu',
+    () async {
+      final service = NotificationService.instance;
+      user();
+      final first = reserve('CANCEL-FIRST');
+      final next = reserve(
+        'CANCEL-NEXT',
+        date: first.date.add(const Duration(days: 1)),
+      );
+      final draft = Booking()..date = first.date;
+      expect(
+        service.availableSeats(first.flight, first.date),
+        first.flight.capacity - 1,
+      );
+      admin();
+      service.setBookingStatus(first, 'Otkazana');
+      expect(service.occupiedSeats(draft), isEmpty);
+      expect(
+        service.availableSeats(first.flight, first.date),
+        first.flight.capacity,
+      );
+      draft.date = next.date;
+      expect(service.occupiedSeats(draft), contains('4D'));
+      await expectLater(
+        service.setBookingStatus(first, 'Potvrđena'),
+        throwsStateError,
+      );
+    },
+  );
 
-  test('Izmena leta odbija preklapanje rezervisanih sedišta', () {
+  test('Izmena leta odbija preklapanje rezervisanih sedišta', () async {
     user();
     final first = reserve('CLASH-FIRST');
     reserve('CLASH-NEXT', date: first.date.add(const Duration(days: 1)));
     admin();
     final old = flights.first;
-    expect(
-      () => CatalogService.instance.saveFlight(
+    await expectLater(
+      CatalogService.instance.saveFlight(
         Flight(
           old.airline,
           old.departure,
@@ -185,12 +201,12 @@ void main() {
     expect(flights.first, same(old));
   });
 
-  test('Lokalna baza vraća rezervacije, istoriju, pročitane poruke i blokirane naloge', () {
+  test('Snimak vraća rezervacije, istoriju i pročitane poruke', () async {
     user();
     final b = reserve('PERSISTED');
     NotificationService.instance.markAllRead();
     admin();
-    AuthService.setBlocked('katabancsi@gmail.com', true);
+    AuthService.setBlocked('putnik@example.test', true);
     final saved = snapshot();
     final encoded = jsonEncode(saved);
     expect(encoded, isNot(contains('cardNumber')));
@@ -198,15 +214,17 @@ void main() {
       'bookings': [],
       'notifications': [],
     });
-    AuthService.setBlocked('katabancsi@gmail.com', false);
-    LocalDatabase.restore(jsonDecode(encoded) as Map<String, dynamic>);
+    CatalogSnapshot.restore(jsonDecode(encoded) as Map<String, dynamic>);
     final restored = NotificationService.instance.bookings.single.$2;
     expect(restored.reference, b.reference);
     expect(restored.seats[0], '4D');
     expect(restored.history, b.history);
-    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isFalse);
+    expect(
+      await AuthService.login('putnik@example.test', 'putnik1234'),
+      isNotNull,
+    );
     admin();
-    AuthService.setBlocked('katabancsi@gmail.com', false);
+    AuthService.setBlocked('putnik@example.test', false);
     user();
     expect(NotificationService.instance.hasUnread, isFalse);
     expect(NotificationService.instance.items.first.booking, same(restored));

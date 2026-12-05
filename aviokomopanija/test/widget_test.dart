@@ -1,20 +1,36 @@
+import 'test_accounts.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aviokomopanija/main.dart';
 import 'package:aviokomopanija/services/auth_service.dart';
 
 void main() {
-  test('Probni nalozi ostaju dostupni nakon odjave', () {
-    expect(AuthService.login('admin', 'pogresna'), isFalse);
-    expect(AuthService.login('admin', 'admin123'), isTrue);
+  setUp(TestAccounts.install);
+  test('Probni nalozi ostaju dostupni nakon odjave', () async {
+    expect(
+      await AuthService.login('admin@example.test', 'pogresna'),
+      isNotNull,
+    );
+    expect(await AuthService.login('admin@example.test', 'admin123'), isNull);
     expect(AuthService.currentUser?['role'], 'admin');
     AuthService.logout();
-    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
+    expect(
+      await AuthService.login('putnik@example.test', 'putnik1234'),
+      isNull,
+    );
     expect(AuthService.currentUser?['role'], 'user');
     AuthService.logout();
-    expect(AuthService.login('admin', 'admin123'), isTrue);
+    expect(await AuthService.login('admin@example.test', 'admin123'), isNull);
     AuthService.logout();
-    expect(AuthService.register('Drugi admin', 'admin', 'test123'), isNotNull);
+    expect(
+      await AuthService.register(
+        'Drugi admin',
+        'admin@example.test',
+        'test123',
+      ),
+      isNotNull,
+    );
   });
   testWidgets('Registracija, prijava, profil i odjava', (tester) async {
     await tester.pumpWidget(const MyApp());
@@ -101,7 +117,10 @@ void main() {
     await tester.ensureVisible(find.text('Administratorska prijava'));
     await tester.tap(find.text('Administratorska prijava'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), 'admin');
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'admin@example.test',
+    );
     await tester.enterText(find.byType(TextFormField).at(1), 'admin123');
     await tester.tap(find.widgetWithText(FilledButton, 'Prijavi se'));
     await tester.pumpAndSettle();

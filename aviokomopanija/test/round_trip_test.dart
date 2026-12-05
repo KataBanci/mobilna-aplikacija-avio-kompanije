@@ -1,3 +1,5 @@
+import 'test_accounts.dart';
+
 import 'package:aviokomopanija/models/booking.dart';
 import 'package:aviokomopanija/screens/booking_screens.dart';
 import 'package:aviokomopanija/services/auth_service.dart';
@@ -6,14 +8,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  setUp(TestAccounts.install);
   final service = NotificationService.instance;
   late List<Flight> originalFlights;
   late Map<String, dynamic> originalBookings;
 
-  setUp(() {
+  setUp(() async {
     originalFlights = List.of(flights);
     originalBookings = service.exportData();
-    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
+    expect(
+      await AuthService.login('putnik@example.test', 'putnik1234'),
+      isNull,
+    );
   });
 
   tearDown(() {
@@ -63,9 +69,9 @@ void main() {
     await t.pumpAndSettle();
 
     expect(b.returnFlight?.number, 'FR TEST');
-    expect(find.text('Economy'), findsOneWidget);
-    expect(find.text('Business'), findsOneWidget);
-    expect(find.text('First'), findsOneWidget);
+    expect(find.text('Ekonomska'), findsOneWidget);
+    expect(find.text('Biznis'), findsOneWidget);
+    expect(find.text('Prva klasa'), findsOneWidget);
     expect(find.text('209 €'), findsOneWidget);
   });
 
@@ -91,7 +97,7 @@ void main() {
       ..date = b.returnDate!;
     addTearDown(other.dispose);
     other.seats[0] = '1A';
-    expect(service.completeBooking(other), isNull);
+    expect(await service.completeBooking(other), isNull);
     final before = service.bookings.length;
     await t.pumpWidget(MaterialApp(home: PaymentScreen(b: b)));
     await t.ensureVisible(find.text('PayPal'));

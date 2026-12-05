@@ -1,3 +1,5 @@
+import 'test_accounts.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aviokomopanija/main.dart';
@@ -6,6 +8,7 @@ import 'package:aviokomopanija/screens/booking_screens.dart';
 import 'package:aviokomopanija/services/auth_service.dart';
 
 void main() {
+  setUp(TestAccounts.install);
   setUp(AuthService.logout);
   tearDown(AuthService.logout);
   testWidgets('Filteri ažuriraju svih pet datuma i listu letova', (t) async {
@@ -39,7 +42,7 @@ void main() {
     expect(find.text('4 dostupnih letova'), findsOneWidget);
   });
 
-  test('Ukupna cena prati putnike, tarifu, sedišta i dodatke', () {
+  test('Ukupna cena prati putnike, tarifu, sedišta i dodatke', () async {
     final b = Booking();
     expect(b.total, 89);
     b.adults = 2;
@@ -79,7 +82,10 @@ void main() {
     expect(find.text('Prijavi se za nastavak'), findsOneWidget);
     await t.tap(find.byTooltip('Nazad'));
     await t.pumpAndSettle();
-    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
+    expect(
+      await AuthService.login('putnik@example.test', 'putnik1234'),
+      isNull,
+    );
     await t.tap(find.text('Air Serbia'));
     await t.pumpAndSettle();
     await t.tap(find.text('Nastavi'));
@@ -93,7 +99,10 @@ void main() {
   testWidgets('Sedište se ne deli između putnika, dodaci menjaju cenu', (
     t,
   ) async {
-    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
+    expect(
+      await AuthService.login('putnik@example.test', 'putnik1234'),
+      isNull,
+    );
     final b = Booking()..adults = 2;
     b.passengers.addAll([
       {'first': 'Marko', 'last': 'Petrović'},

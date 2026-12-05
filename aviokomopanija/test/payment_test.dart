@@ -1,3 +1,5 @@
+import 'test_accounts.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aviokomopanija/models/booking.dart';
@@ -6,18 +8,22 @@ import 'package:aviokomopanija/services/auth_service.dart';
 import 'package:aviokomopanija/services/notification_service.dart';
 
 void main() {
+  setUp(TestAccounts.install);
   final service = NotificationService.instance;
   late Map<String, dynamic> bookings;
 
-  setUp(() {
+  setUp(() async {
     bookings = service.exportData();
-    expect(AuthService.login('katabancsi@gmail.com', 'mennifog04'), isTrue);
+    expect(
+      await AuthService.login('putnik@example.test', 'putnik1234'),
+      isNull,
+    );
   });
   tearDown(() {
     service.restoreData(bookings);
     AuthService.logout();
   });
-  test('Telefon prihvata lokalni, kratak i međunarodni broj', () {
+  test('Telefon prihvata lokalni, kratak i međunarodni broj', () async {
     for (final phone in [
       '1',
       '0641234567',
