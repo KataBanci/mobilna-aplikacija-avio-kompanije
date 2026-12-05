@@ -10,17 +10,22 @@ class PaymentScreen extends StatefulWidget {
 class _PaymentScreenState extends State<PaymentScreen> {
   final form = GlobalKey<FormState>();
   bool accepted = false;
+  bool paying = false;
   String method = AuthService.preferredPaymentMethod;
 
   Future<void> pay() async {
-    if (!form.currentState!.validate()) return;
+    if (paying || !form.currentState!.validate()) return;
     if (!accepted) {
       message(context, 'Potvrdite demonstracionu rezervaciju.');
       return;
     }
     final b = widget.b;
     final service = NotificationService.instance;
-    final error = service.completeBooking(b);
+    setState(() => paying = true);
+    b.paymentMethod = method;
+    final error = await service.completeBooking(b);
+    if (!mounted) return;
+    setState(() => paying = false);
     if (error != null) {
       final outbound = service.unavailableSelectedSeats(b);
       final returning = b.selectedReturnFlight == null || b.returnDate == null
@@ -114,7 +119,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
       b: b,
       title: 'Plaćanje',
       step: 6,
-      bottom: action('Plati · ${b.total} €', pay),
+      bottom: paying
+          ? const LinearProgressIndicator()
+          : action('Plati · ${b.total} €', pay),
       child: Form(
         key: form,
         child: Column(

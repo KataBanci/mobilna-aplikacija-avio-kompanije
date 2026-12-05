@@ -197,7 +197,7 @@ Widget reservationCard(Booking b) => panel(
             ),
           ),
           Text(
-            '${b.flight.departure}  →  ${b.flight.arrival}',
+            '${b.flight.departure}  →  ${b.flight.arrivalLabel(b.date)}',
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
         ],
@@ -236,11 +236,11 @@ Widget reservationCard(Booking b) => panel(
                   ),
                   if (b.selectedReturnFlight case final returning?)
                     small(
-                      '${returning.airline} · ${returning.number} · ${returning.departure} – ${returning.arrival}',
+                      '${returning.airline} · ${returning.number} · ${returning.departure} – ${returning.arrivalLabel(b.returnDate ?? b.date)}',
                     )
                   else
                     small(
-                      '${b.flight.departure} – ${b.flight.arrival} · probni raspored',
+                      '${b.flight.departure} – ${b.flight.arrivalLabel(b.date)} · probni raspored',
                     ),
                 ],
               ),

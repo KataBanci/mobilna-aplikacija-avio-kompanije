@@ -43,7 +43,25 @@ class _TripsScreenState extends State<TripsScreen> {
       );
     }
 
-    final saved = NotificationService.instance.myBookings;
+    final service = NotificationService.instance;
+    if (service.loadingPrivateData) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (service.privateDataError case final error?) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(error, textAlign: TextAlign.center),
+            TextButton(
+              onPressed: service.remote!.session,
+              child: const Text('Pokušaj ponovo'),
+            ),
+          ],
+        ),
+      );
+    }
+    final saved = service.myBookings;
     final booking = widget.b;
     final trips = saved.isEmpty && booking.reference != null
         ? [booking]

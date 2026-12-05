@@ -45,7 +45,15 @@ class _SeatsScreenState extends State<SeatsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      CatalogService.instance,
+      NotificationService.instance,
+    ]),
+    builder: (context, _) => _seatMap(context),
+  );
+
+  Widget _seatMap(BuildContext context) {
     final b = widget.b;
     final date = widget.returning ? b.returnDate! : b.date;
     final route = widget.returning
@@ -56,7 +64,7 @@ class _SeatsScreenState extends State<SeatsScreen> {
       returning: widget.returning,
     );
     final capacity =
-        flights.where((f) => f.number == flight.number).firstOrNull?.capacity ??
+        flights.where((f) => f.key == flight.key).firstOrNull?.capacity ??
         flight.capacity;
     return BookingPage(
       b: b,

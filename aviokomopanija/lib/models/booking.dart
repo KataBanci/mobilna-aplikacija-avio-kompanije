@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'demo_airports.dart';
+
 class Flight {
   final String airline, departure, arrival, duration, number;
   final int price;
@@ -7,6 +9,8 @@ class Flight {
   final String origin, destination, aircraft, status;
   final DateTime? date, arrivalDate;
   final int capacity;
+  final String? id;
+  String get key => id ?? Uri.encodeComponent(number);
   const Flight(
     this.airline,
     this.departure,
@@ -22,7 +26,47 @@ class Flight {
     this.date,
     this.arrivalDate,
     this.capacity = 180,
+    this.id,
   });
+
+  bool get isDemoSchedule => date == null && key.startsWith('demo-v1-');
+
+  DateTime? demoArrival(DateTime day) {
+    if (!isDemoSchedule) return null;
+    final fromZone = demoZone(origin);
+    final toZone = demoZone(destination);
+    final time = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(departure);
+    final elapsed = RegExp(r'^(\d+) č (\d+) min$').firstMatch(duration);
+    if (fromZone == null || toZone == null || time == null || elapsed == null) {
+      return null;
+    }
+    final utc = demoDepartureUtc(
+      fromZone,
+      day,
+      int.parse(time[1]!) * 60 + int.parse(time[2]!),
+    );
+    return demoLocalTime(
+      toZone,
+      utc.add(
+        Duration(
+          hours: int.parse(elapsed[1]!),
+          minutes: int.parse(elapsed[2]!),
+        ),
+      ),
+    );
+  }
+
+  String arrivalLabel(DateTime day) {
+    final local = demoArrival(day);
+    if (local == null) return arrival;
+    final offset = DateTime.utc(
+      local.year,
+      local.month,
+      local.day,
+    ).difference(DateTime.utc(day.year, day.month, day.day)).inDays;
+    return '${demoClock(local)}${offset == 0 ? '' : ' (${offset > 0 ? '+' : ''}$offset)'}';
+  }
+
   bool hasSeat(String seat) {
     final match = RegExp(r'^([1-9][0-9]*)([A-F])$').firstMatch(seat);
     if (match == null) return false;
@@ -74,7 +118,8 @@ class Booking extends ChangeNotifier {
   bool roundTrip = false;
   int adults = 1, children = 0, infants = 0;
   String cabin = 'Ekonomska';
-  Flight flight = flights.first;
+  Flight flight =
+      flights.firstOrNull ?? const Flight('', '', '', '', '', 0, true);
   Flight? returnFlight;
   int fare = 0;
   final Set<int> extras = {};
@@ -82,6 +127,8 @@ class Booking extends ChangeNotifier {
   final Map<int, String> returnSeats = {};
   final List<Map<String, String>> passengers = [];
   String? reference;
+  String? reservationAttemptId;
+  String? paymentMethod;
   String? flightStatus;
   String status = 'Potvrđena';
   String paymentStatus = 'Demonstraciono plaćanje potvrđeno';
@@ -100,12 +147,15 @@ class Booking extends ChangeNotifier {
   }
 
   String fareName(int index) => (selectedReturnFlight != null
-      ? ['Economy', 'Business', 'First']
+      ? ['Ekonomska', 'Biznis', 'Prva klasa']
       : ['Osnovni', 'Standardni', 'Fleksibilni'])[index];
   Flight? get selectedReturnFlight => roundTrip ? returnFlight : null;
   bool canTakeReturn(Flight returning, DateTime day) {
     final outboundDay = DateUtils.dateOnly(date);
-    final arrivalDay = flight.date != null && flight.arrivalDate != null
+    final demoArrival = flight.demoArrival(date);
+    final arrivalDay = demoArrival != null
+        ? DateUtils.dateOnly(demoArrival)
+        : flight.date != null && flight.arrivalDate != null
         ? DateUtils.dateOnly(flight.arrivalDate!)
         : DateUtils.addDaysToDate(
             outboundDay,
@@ -114,7 +164,10 @@ class Booking extends ChangeNotifier {
     final returnDay = DateUtils.dateOnly(day);
     return returnDay.isAfter(arrivalDay) ||
         (returnDay == arrivalDay &&
-            returning.departure.compareTo(flight.arrival) > 0);
+            returning.departure.compareTo(
+                  demoArrival == null ? flight.arrival : demoClock(demoArrival),
+                ) >
+                0);
   }
 
   Iterable<({Flight flight, DateTime date, Map<int, String> seats})>

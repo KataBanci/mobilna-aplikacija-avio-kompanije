@@ -69,7 +69,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 22),
-                flightTimes(b, b.flight),
+                flightTimes(b, b.flight, b.date),
                 const Divider(height: 32),
                 small(
                   '${b.flight.number} · ${b.flight.aircraft}\nLični predmet do 4 kg uključen.\nRučni prtljag do 8 kg prema izabranoj tarifi.',
@@ -84,7 +84,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                 children: [
                   small('Povratni let · ${dateLabel(b.returnDate!)}'),
                   Text('${returning.airline} · ${returning.number}'),
-                  flightTimes(b, returning),
+                  flightTimes(b, returning, b.returnDate ?? b.date),
                 ],
               ),
             ),
