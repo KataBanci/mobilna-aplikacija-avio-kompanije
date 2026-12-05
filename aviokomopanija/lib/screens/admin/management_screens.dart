@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/firebase_action.dart';
+
 import '../../models/booking.dart';
 import '../../models/city.dart';
+import '../../models/demo_airports.dart';
 import '../../services/auth_service.dart';
 import '../../services/catalog_service.dart';
 import '../../services/notification_service.dart';
@@ -157,9 +160,13 @@ class _AdminFlightsScreenState extends State<AdminFlightsScreen> {
                                     )) {
                                       return;
                                     }
-                                    CatalogService.instance.saveFlight(
-                                      copyFlight(f, status: 'Otkazan'),
-                                      previous: f,
+                                    if (!context.mounted) return;
+                                    await firebaseAction(
+                                      context,
+                                      () => CatalogService.instance.saveFlight(
+                                        copyFlight(f, status: 'Otkazan'),
+                                        previous: f,
+                                      ),
                                     );
                                   },
                             icon: const Icon(Icons.cancel_outlined),
@@ -199,6 +206,7 @@ Flight copyFlight(Flight f, {String? status}) => Flight(
   arrivalDate: f.arrivalDate,
   aircraft: f.aircraft,
   capacity: f.capacity,
+  id: f.key,
   status: status ?? f.status,
 );
 
@@ -246,6 +254,7 @@ class FlightEditor extends StatefulWidget {
 }
 
 class _FlightEditorState extends State<FlightEditor> {
+  bool savingFlight = false;
   final form = GlobalKey<FormState>();
   late AdminFields fields;
   late String status;
@@ -258,21 +267,19 @@ class _FlightEditorState extends State<FlightEditor> {
     status = f?.status ?? 'Zakazan';
     direct = f?.direct ?? true;
     recurring = f != null && f.date == null;
+    final day = f?.date ?? DateTime.now().add(const Duration(days: 14));
+    final demoArrival = f?.demoArrival(day);
     fields = AdminFields({
       'number': f?.number ?? '',
       'airline': f?.airline ?? '',
       'origin': f?.origin ?? '',
       'destination': f?.destination ?? '',
-      'date': dateInput(
-        f?.date ?? DateTime.now().add(const Duration(days: 14)),
-      ),
-      'arrivalDate': dateInput(
-        f?.arrivalDate ??
-            f?.date ??
-            DateTime.now().add(const Duration(days: 14)),
-      ),
+      'date': dateInput(day),
+      'arrivalDate': dateInput(demoArrival ?? f?.arrivalDate ?? day),
       'departure': f?.departure ?? '',
-      'arrival': f?.arrival ?? '',
+      'arrival': demoArrival == null
+          ? f?.arrival ?? ''
+          : demoClock(demoArrival),
       'aircraft': f?.aircraft ?? '',
       'capacity': '${f?.capacity ?? 180}',
       'price': '${f?.price ?? 89}',
@@ -364,7 +371,11 @@ class _FlightEditorState extends State<FlightEditor> {
           ),
           const Text('Vremena su u vremenskoj zoni Europe/Belgrade.'),
           const SizedBox(height: 16),
-          FilledButton(onPressed: save, child: const Text('Sačuvaj let')),
+          if (savingFlight) const LinearProgressIndicator(),
+          FilledButton(
+            onPressed: savingFlight ? null : save,
+            child: const Text('Sačuvaj let'),
+          ),
         ],
       ),
     ),
@@ -372,32 +383,54 @@ class _FlightEditorState extends State<FlightEditor> {
   String? airportError(String v) => RegExp(r'^.+ \([A-Z]{3}\)$').hasMatch(v)
       ? null
       : 'Unesite grad i troslovni kod, npr. Beograd (BEG).';
-  void save() {
-    if (!form.currentState!.validate()) return;
+  Future<void> save() async {
+    if (savingFlight || !form.currentState!.validate()) return;
     if (fields.value('origin') == fields.value('destination')) {
       adminMessage(context, 'Aerodromi moraju biti različiti.');
       return;
     }
-    final start = DateTime.parse(
-      '${fields.value('date')}T${fields.value('departure')}',
+    final old = widget.flight;
+    final demo = old?.isDemoSchedule ?? false;
+    final suffix = demo ? 'Z' : '';
+    var start = DateTime.parse(
+      '${fields.value('date')}T${fields.value('departure')}$suffix',
     );
-    final end = DateTime.parse(
-      '${fields.value('arrivalDate')}T${fields.value('arrival')}',
+    var end = DateTime.parse(
+      '${fields.value('arrivalDate')}T${fields.value('arrival')}$suffix',
     );
+    if (demo) {
+      final from = demoZone(fields.value('origin'));
+      final to = demoZone(fields.value('destination'));
+      if (from == null || to == null) {
+        adminMessage(context, 'Nedostaje vremenska zona aerodroma.');
+        return;
+      }
+      start = demoDepartureUtc(from, start, start.hour * 60 + start.minute);
+      end = demoDepartureUtc(to, end, end.hour * 60 + end.minute);
+    }
     if (!end.isAfter(start)) {
       adminMessage(context, 'Dolazak mora biti posle polaska.');
       return;
     }
-    final old = widget.flight;
     final capacity = int.parse(fields.value('capacity'));
     final duration = end.difference(start);
+    final durationLabel =
+        '${duration.inHours} č ${duration.inMinutes % 60} min';
+    final sameDemoSchedule =
+        demo &&
+        recurring &&
+        old!.departure == fields.value('departure') &&
+        old.origin == fields.value('origin') &&
+        old.destination == fields.value('destination') &&
+        old.duration == durationLabel;
+    setState(() => savingFlight = true);
     try {
-      CatalogService.instance.saveFlight(
+      await CatalogService.instance.saveFlight(
         Flight(
           fields.value('airline'),
           fields.value('departure'),
-          fields.value('arrival'),
-          '${duration.inHours} č ${duration.inMinutes % 60} min',
+          sameDemoSchedule ? old.arrival : fields.value('arrival'),
+          durationLabel,
           fields.value('number'),
           int.parse(fields.value('price')),
           direct,
@@ -409,13 +442,21 @@ class _FlightEditorState extends State<FlightEditor> {
               : parseDate(fields.value('arrivalDate')),
           aircraft: fields.value('aircraft'),
           capacity: capacity,
+          id: old?.key,
           status: status,
         ),
         previous: old,
       );
-      Navigator.pop(context);
-    } on StateError catch (e) {
-      adminMessage(context, e.message);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        adminMessage(
+          context,
+          e is StateError ? e.message : AuthService.errorMessage(e),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingFlight = false);
     }
   }
 }
@@ -485,7 +526,13 @@ class AdminCitiesScreen extends StatelessWidget {
                               'Obriši destinaciju',
                               'Obrisati ${city.name} i pripadajuće recenzije?',
                             )) {
-                              CatalogService.instance.deleteCity(city);
+                              if (context.mounted) {
+                                await firebaseAction(
+                                  context,
+                                  () =>
+                                      CatalogService.instance.deleteCity(city),
+                                );
+                              }
                             }
                           },
                           child: const Text('Obriši'),
@@ -510,6 +557,7 @@ class CityEditor extends StatefulWidget {
 }
 
 class _CityEditorState extends State<CityEditor> {
+  bool savingCity = false;
   final form = GlobalKey<FormState>();
   late AdminFields fields;
   @override
@@ -568,42 +616,55 @@ class _CityEditorState extends State<CityEditor> {
           fields.field('language', 'Jezik', required: false),
           fields.field('timezone', 'Vremenska zona', required: false),
           fields.field('budget', 'Okvirni budžet', required: false),
+          if (savingCity) const LinearProgressIndicator(),
           FilledButton(
-            onPressed: () {
-              if (!form.currentState!.validate()) return;
-              List<String> lines(String key) => fields
-                  .value(key)
-                  .split('\n')
-                  .map((v) => v.trim())
-                  .where((v) => v.isNotEmpty)
-                  .toList();
-              try {
-                CatalogService.instance.saveCity(
-                  City(
-                    fields.value('name'),
-                    fields.value('country'),
-                    fields.value('file'),
-                    fields.value('slogan'),
-                    fields.value('about'),
-                    lines('attractions'),
-                    airport: fields.value('airport'),
-                    gallery: lines('gallery'),
-                    bestTime: fields.value('bestTime'),
-                    currency: fields.value('currency'),
-                    language: fields.value('language'),
-                    timezone: fields.value('timezone'),
-                    budget: fields.value('budget'),
-                    id:
-                        widget.city?.key ??
-                        'city-${DateTime.now().microsecondsSinceEpoch}',
-                  ),
-                  previous: widget.city,
-                );
-                Navigator.pop(context);
-              } on StateError catch (e) {
-                adminMessage(context, e.message);
-              }
-            },
+            onPressed: savingCity
+                ? null
+                : () async {
+                    if (!form.currentState!.validate()) return;
+                    List<String> lines(String key) => fields
+                        .value(key)
+                        .split('\n')
+                        .map((v) => v.trim())
+                        .where((v) => v.isNotEmpty)
+                        .toList();
+                    setState(() => savingCity = true);
+                    try {
+                      await CatalogService.instance.saveCity(
+                        City(
+                          fields.value('name'),
+                          fields.value('country'),
+                          fields.value('file'),
+                          fields.value('slogan'),
+                          fields.value('about'),
+                          lines('attractions'),
+                          airport: fields.value('airport'),
+                          gallery: lines('gallery'),
+                          bestTime: fields.value('bestTime'),
+                          currency: fields.value('currency'),
+                          language: fields.value('language'),
+                          timezone: fields.value('timezone'),
+                          budget: fields.value('budget'),
+                          id:
+                              widget.city?.key ??
+                              'city-${DateTime.now().microsecondsSinceEpoch}',
+                        ),
+                        previous: widget.city,
+                      );
+                      if (context.mounted) Navigator.pop(context);
+                    } catch (e) {
+                      if (context.mounted) {
+                        adminMessage(
+                          context,
+                          e is StateError
+                              ? e.message
+                              : AuthService.errorMessage(e),
+                        );
+                      }
+                    } finally {
+                      if (mounted) setState(() => savingCity = false);
+                    }
+                  },
             child: const Text('Sačuvaj destinaciju'),
           ),
         ],
@@ -638,7 +699,12 @@ class AdminReviewsScreen extends StatelessWidget {
                       'Ukloni recenziju',
                       'Trajno ukloniti ovu recenziju?',
                     )) {
-                      CatalogService.instance.deleteReview(r);
+                      if (context.mounted) {
+                        await firebaseAction(
+                          context,
+                          () => CatalogService.instance.deleteReview(r),
+                        );
+                      }
                     }
                   },
                 ),
@@ -733,7 +799,11 @@ class _AdminUserDetailsState extends State<AdminUserDetails> {
                 )) {
                   return;
                 }
-                AuthService.setBlocked(widget.email, !blocked);
+                if (!context.mounted) return;
+                await firebaseAction(
+                  context,
+                  () => AuthService.setBlocked(widget.email, !blocked),
+                );
                 if (mounted) setState(() {});
               },
               child: Text(blocked ? 'Odblokiraj nalog' : 'Blokiraj nalog'),
@@ -744,11 +814,11 @@ class _AdminUserDetailsState extends State<AdminUserDetails> {
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
           for (final entry in NotificationService.instance.bookings.where(
-            (e) => e.$1 == widget.email,
+            (e) => e.$1 == (u['uid'] ?? widget.email),
           ))
             reservationTile(context, entry),
           if (!NotificationService.instance.bookings.any(
-            (e) => e.$1 == widget.email,
+            (e) => e.$1 == (u['uid'] ?? widget.email),
           ))
             const Text('Korisnik nema rezervacija.'),
         ],
@@ -763,7 +833,7 @@ Widget reservationTile(BuildContext context, (String, Booking) entry) {
     child: ListTile(
       title: Text('${b.reference} · ${b.status}'),
       subtitle: Text(
-        '${b.passengers.map((p) => '${p['first']} ${p['last']}').join(', ')}\n${entry.$1}\n${b.route}\n${b.dateLabel} · ${b.seats.values.join(', ')} · ${b.total} €',
+        '${b.passengers.map((p) => '${p['first']} ${p['last']}').join(', ')}\n${AuthService.users.where((u) => u['uid'] == entry.$1).firstOrNull?['email'] ?? entry.$1}\n${b.route}\n${b.dateLabel} · ${b.seats.values.join(', ')} · ${b.total} €',
       ),
       isThreeLine: true,
       trailing: const Icon(Icons.chevron_right),
@@ -826,7 +896,12 @@ class AdminReservationDetails extends StatelessWidget {
     child: ListenableBuilder(
       listenable: NotificationService.instance,
       builder: (context, _) {
-        final b = booking;
+        final b =
+            NotificationService.instance.bookings
+                .where((entry) => entry.$2.reference == booking.reference)
+                .firstOrNull
+                ?.$2 ??
+            booking;
         final canCancel = NotificationService.instance.canCancelBooking(b);
         return ListView(
           padding: const EdgeInsets.all(24),
@@ -873,9 +948,12 @@ class AdminReservationDetails extends StatelessWidget {
                 FilledButton(
                   onPressed: b.status == 'Otkazana' || b.status == 'Potvrđena'
                       ? null
-                      : () => NotificationService.instance.setBookingStatus(
-                          b,
-                          'Potvrđena',
+                      : () => firebaseAction(
+                          context,
+                          () => NotificationService.instance.setBookingStatus(
+                            b,
+                            'Potvrđena',
+                          ),
                         ),
                   child: const Text('Potvrdi rezervaciju'),
                 ),
@@ -890,10 +968,13 @@ class AdminReservationDetails extends StatelessWidget {
                           )) {
                             return;
                           }
-                          NotificationService.instance.setBookingStatus(
-                            b,
-                            'Otkazana',
-                          );
+                          if (context.mounted) {
+                            await firebaseAction(
+                              context,
+                              () => NotificationService.instance
+                                  .setBookingStatus(b, 'Otkazana'),
+                            );
+                          }
                         },
                   child: const Text('Otkaži rezervaciju'),
                 ),

@@ -5,9 +5,91 @@ import 'package:aviokomopanija/services/auth_service.dart';
 
 import 'send_notification_screen.dart';
 import 'management_screens.dart';
+import '../../services/catalog_service.dart';
+import '../../services/demo_flights.dart';
+import '../../widgets/firebase_action.dart';
 
-class AdminScreen extends StatelessWidget {
+class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
+
+  @override
+  State<AdminScreen> createState() => _AdminScreenState();
+}
+
+class _AdminScreenState extends State<AdminScreen> {
+  bool seeding = false;
+  bool signingOut = false;
+  bool generating = false;
+  String? demoProgress;
+
+  Future<void> generateDemoFlights() async {
+    final catalog = CatalogService.instance.remote!;
+    setState(() {
+      generating = true;
+      demoProgress = 'Učitavanje gradova i letova…';
+    });
+    try {
+      await firebaseAction(context, () async {
+        final plan = await catalog.previewDemoFlights();
+        if (!mounted) return;
+        final count = plan.pending.length;
+        final limit = count.clamp(0, DemoFlightPlan.maxWritesPerRun);
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Demonstracioni letovi'),
+            content: Text(
+              'Gradovi: ${plan.cityCount}\n'
+              'Rute (oba smera): ${plan.routeCount}\n'
+              'Novi demonstracioni letovi: $count'
+              '${limit < count ? '\nU ovom pokretanju: do $limit' : ''}',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(count == 0 ? 'Zatvori' : 'Odustani'),
+              ),
+              if (count > 0)
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Potvrdi unos'),
+                ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        setState(
+          () => demoProgress = count == 0
+              ? 'Nema novih demonstracionih letova.'
+              : null,
+        );
+        if (confirmed != true) return;
+        setState(() => demoProgress = 'Upis demonstracionih letova…');
+        await catalog.seedDemoFlights(plan, (inserted, skipped, failed, error) {
+          if (!mounted) return;
+          final remaining = count - inserted - skipped - failed;
+          setState(() {
+            demoProgress =
+                'Upisano: $inserted · Preskočeno: $skipped · '
+                'Neuspešno: $failed · Preostalo: $remaining'
+                '${error == null ? '' : '\nUpis je prekinut. $error'}';
+          });
+        });
+      }).then((saved) {
+        if (!saved && mounted) setState(() => demoProgress = null);
+      });
+    } finally {
+      if (mounted) setState(() => generating = false);
+    }
+  }
+
+  Future<void> seed() async {
+    setState(() => seeding = true);
+    final saved = await firebaseAction(context, CatalogService.instance.seed);
+    if (!mounted) return;
+    setState(() => seeding = false);
+    if (saved) adminMessage(context, 'Početni katalog je unet.');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -140,22 +222,50 @@ class AdminScreen extends StatelessWidget {
               ),
             const SizedBox(height: 12),
             const Text(
-              'Lokalna administracija · podaci se čuvaju na ovom uređaju',
+              'Upravljanje podacima aplikacije AirVista',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.black54, fontSize: 12),
             ),
             const SizedBox(height: 16),
+            if (const bool.fromEnvironment('AIRVISTA_SEED_CATALOG') &&
+                CatalogService.instance.remote != null) ...[
+              if (seeding) const LinearProgressIndicator(),
+              OutlinedButton(
+                onPressed: seeding || generating ? null : seed,
+                child: const Text('Unesi početne letove i destinacije'),
+              ),
+            ],
+            if (const bool.fromEnvironment('AIRVISTA_SEED_DEMO_FLIGHTS') &&
+                AuthService.isAdmin &&
+                CatalogService.instance.remote != null) ...[
+              if (generating) const LinearProgressIndicator(),
+              if (demoProgress != null) Text(demoProgress!),
+              OutlinedButton(
+                onPressed: generating || seeding ? null : generateDemoFlights,
+                child: const Text('Generiši demonstracione letove'),
+              ),
+            ],
             OutlinedButton.icon(
-              onPressed: () {
-                AuthService.logout();
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const WelcomeScreen(),
-                  ),
-                  (_) => false,
-                );
-              },
+              onPressed: signingOut || generating
+                  ? null
+                  : () async {
+                      setState(() => signingOut = true);
+                      final signedOut = await firebaseAction(
+                        context,
+                        AuthService.logout,
+                      );
+                      if (!mounted) return;
+                      setState(() => signingOut = false);
+                      if (!signedOut) return;
+                      if (!context.mounted) return;
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const WelcomeScreen(),
+                        ),
+                        (_) => false,
+                      );
+                    },
               icon: const Icon(Icons.logout),
               label: const Text('Odjavi se'),
             ),

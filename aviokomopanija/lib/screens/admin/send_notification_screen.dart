@@ -12,6 +12,7 @@ class SendNotificationScreen extends StatefulWidget {
 }
 
 class _SendNotificationScreenState extends State<SendNotificationScreen> {
+  bool sending = false;
   final form = GlobalKey<FormState>();
   final fields = AdminFields({'title': '', 'body': ''});
   String type = 'Opšte obaveštenje', recipients = 'Svi korisnici';
@@ -101,28 +102,41 @@ class _SendNotificationScreenState extends State<SendNotificationScreen> {
             const SizedBox(height: 16),
           ],
           fields.field('body', 'Tekst obaveštenja', lines: 5),
+          if (sending) const LinearProgressIndicator(),
           FilledButton.icon(
             icon: const Icon(Icons.send_outlined),
             label: const Text('Pošalji obaveštenje'),
-            onPressed: () {
-              if (!form.currentState!.validate()) return;
-              final count = NotificationService.instance.send(
-                title: fields.value('title'),
-                body: '[$type] ${fields.value('body')}',
-                flightNumber: recipients == 'Putnici određenog leta'
-                    ? flight
-                    : null,
-                recipientEmail: recipients == 'Određeni korisnik'
-                    ? email
-                    : null,
-              );
-              adminMessage(
-                context,
-                count == 0
-                    ? 'Nema primalaca za izabranu grupu.'
-                    : 'Poslato obaveštenja: $count.',
-              );
-            },
+            onPressed: sending
+                ? null
+                : () async {
+                    if (!form.currentState!.validate()) return;
+                    setState(() => sending = true);
+                    try {
+                      final count = await NotificationService.instance.send(
+                        title: fields.value('title'),
+                        body: '[$type] ${fields.value('body')}',
+                        flightNumber: recipients == 'Putnici određenog leta'
+                            ? flight
+                            : null,
+                        recipientEmail: recipients == 'Određeni korisnik'
+                            ? email
+                            : null,
+                      );
+                      if (!context.mounted) return;
+                      adminMessage(
+                        context,
+                        count == 0
+                            ? 'Nema primalaca za izabranu grupu.'
+                            : 'Poslato obaveštenja: $count.',
+                      );
+                    } catch (error) {
+                      if (context.mounted) {
+                        adminMessage(context, AuthService.errorMessage(error));
+                      }
+                    } finally {
+                      if (mounted) setState(() => sending = false);
+                    }
+                  },
           ),
           const SizedBox(height: 28),
           const Text(
