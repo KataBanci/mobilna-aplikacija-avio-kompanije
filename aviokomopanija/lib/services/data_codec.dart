@@ -1,7 +1,20 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/booking.dart';
 import '../models/city.dart';
 
+DateTime? readDate(Object? value) => switch (value) {
+  Timestamp() => value.toDate().toUtc(),
+  String() => DateTime.tryParse(value),
+  _ => null,
+};
+
+Timestamp? writeDay(DateTime? date) => date == null
+    ? null
+    : Timestamp.fromDate(DateTime.utc(date.year, date.month, date.day));
+
 Map<String, dynamic> flightData(Flight f) => {
+  'id': f.key,
   'airline': f.airline,
   'departure': f.departure,
   'arrival': f.arrival,
@@ -29,9 +42,10 @@ Flight flightFromData(Map<String, dynamic> d) => Flight(
   destination: d['destination'],
   aircraft: d['aircraft'],
   status: d['status'],
-  date: DateTime.tryParse(d['date'] ?? ''),
-  arrivalDate: DateTime.tryParse(d['arrivalDate'] ?? ''),
+  date: readDate(d['date']),
+  arrivalDate: readDate(d['arrivalDate']),
   capacity: d['capacity'],
+  id: d['id'],
 );
 Map<String, dynamic> cityData(City c) => {
   'id': c.key,
@@ -81,6 +95,7 @@ Map<String, dynamic> bookingData(Booking b) => {
   'reference': b.reference,
   'flightStatus': b.flightStatus,
   'status': b.status,
+  'paymentMethod': b.paymentMethod,
   'paymentStatus': b.paymentStatus,
   'total': b.total,
   'extras': b.extras.toList(),
@@ -93,8 +108,8 @@ Booking bookingFromData(Map<String, dynamic> d) {
   final b = Booking()
     ..origin = d['origin']
     ..destination = d['destination']
-    ..date = DateTime.parse(d['date'])
-    ..returnDate = DateTime.tryParse(d['returnDate'] ?? '')
+    ..date = readDate(d['date'])!
+    ..returnDate = readDate(d['returnDate'])
     ..roundTrip = d['roundTrip']
     ..adults = d['adults']
     ..children = d['children']
@@ -108,6 +123,7 @@ Booking bookingFromData(Map<String, dynamic> d) {
     ..reference = d['reference']
     ..flightStatus = d['flightStatus']
     ..status = d['status']
+    ..paymentMethod = d['paymentMethod']
     ..paymentStatus = d['paymentStatus']
     ..bookedTotal = d['total'];
   b.extras.addAll(List<int>.from(d['extras']));
@@ -125,3 +141,10 @@ Booking bookingFromData(Map<String, dynamic> d) {
   b.history.addAll(List<String>.from(d['history']));
   return b;
 }
+
+Map<String, dynamic> firestoreFlight(Flight flight, {String? id}) => {
+  ...flightData(flight),
+  'id': id ?? flight.key,
+  'date': writeDay(flight.date),
+  'arrivalDate': writeDay(flight.arrivalDate),
+};

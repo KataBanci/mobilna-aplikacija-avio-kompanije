@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/firebase_action.dart';
+
 import '../models/city.dart';
 import '../services/catalog_service.dart';
 import '../services/auth_service.dart';
 import '../services/session_lists.dart';
+import 'auth/login.dart';
 
-// Recenzije se čuvaju u lokalnoj bazi zajedno sa destinacijama.
-Map<String, ({int stars, String comment})> get _reviews => {
+Map<String, CityReview> get _reviews => {
   for (final r in CatalogService.instance.reviews.where(
-    (r) => r.owner == (AuthService.currentUser?['email'] ?? 'guest'),
+    (r) =>
+        r.owner ==
+        (CatalogService.instance.remote == null
+            ? (AuthService.currentUser?['email'])
+            : AuthService.uid),
   ))
-    r.city: (stars: r.stars, comment: r.comment),
+    (r.cityId ?? r.city): r,
 };
 
 class CityImage extends StatelessWidget {
@@ -127,12 +133,20 @@ class CityDetailsScreen extends StatefulWidget {
 class _CityDetailsScreenState extends State<CityDetailsScreen> {
   late final TextEditingController _comment;
   int _stars = 0;
+  bool _savingReview = false;
 
   @override
   void initState() {
     super.initState();
-    SessionLists.instance.recordDestination(widget.city);
-    final review = _reviews[widget.city.name];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        firebaseAction(
+          context,
+          () => SessionLists.instance.recordDestination(widget.city),
+        );
+      }
+    });
+    final review = _reviews[widget.city.key] ?? _reviews[widget.city.name];
     _stars = review?.stars ?? 0;
     _comment = TextEditingController(text: review?.comment ?? '');
     CatalogService.instance.addListener(refresh);
@@ -176,9 +190,15 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
         cities.where((c) => c.key == widget.city.key).firstOrNull ??
         widget.city;
     final cityReviews = CatalogService.instance.reviews
-        .where((r) => r.city == city.name)
+        .where(
+          (r) =>
+              (r.cityId ?? r.city) == (r.cityId == null ? city.name : city.key),
+        )
         .toList();
-    final review = _reviews[city.name];
+    final review = _reviews[city.key] ?? _reviews[city.name];
+    final guestReview =
+        CatalogService.instance.remote != null &&
+        AuthService.currentUser == null;
     return Scaffold(
       appBar: AppBar(title: Text(city.name)),
       body: SingleChildScrollView(
@@ -347,17 +367,29 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
                               ),
                             ),
                             FilledButton(
-                              onPressed: _stars == 0
+                              onPressed: guestReview
+                                  ? () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => const LoginScreen(),
+                                      ),
+                                    )
+                                  : _stars == 0 || _savingReview
                                   ? null
-                                  : () {
-                                      setState(
+                                  : () async {
+                                      setState(() => _savingReview = true);
+                                      final saved = await firebaseAction(
+                                        context,
                                         () =>
                                             CatalogService.instance.saveReview(
                                               city,
                                               _stars,
-                                              _comment.text.trim(),
+                                              _comment.text,
                                             ),
                                       );
+                                      if (!mounted) return;
+                                      setState(() => _savingReview = false);
+                                      if (!saved || !context.mounted) return;
                                       ScaffoldMessenger.of(
                                         context,
                                       ).showSnackBar(
@@ -367,11 +399,35 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
                                       );
                                     },
                               child: Text(
-                                review == null
+                                guestReview
+                                    ? 'Prijavi se za ocenjivanje'
+                                    : review == null
                                     ? 'Sačuvaj ocenu'
                                     : 'Izmeni ocenu',
                               ),
                             ),
+                            if (review != null)
+                              TextButton(
+                                onPressed: _savingReview
+                                    ? null
+                                    : () async {
+                                        setState(() => _savingReview = true);
+                                        final deleted = await firebaseAction(
+                                          context,
+                                          () => CatalogService.instance
+                                              .deleteReview(review),
+                                        );
+                                        if (!mounted) return;
+                                        setState(() {
+                                          _savingReview = false;
+                                          if (deleted) {
+                                            _stars = 0;
+                                            _comment.clear();
+                                          }
+                                        });
+                                      },
+                                child: const Text('Ukloni svoju recenziju'),
+                              ),
                             const Text(
                               'Administrator može ukloniti neprimerene recenzije.',
                             ),

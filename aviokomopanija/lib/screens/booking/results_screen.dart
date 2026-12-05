@@ -10,6 +10,7 @@ class ResultsScreen extends StatefulWidget {
 
 class _ResultsScreenState extends State<ResultsScreen> {
   bool direct = false, cheap = false;
+  bool savingFavorite = false;
   String airline = 'Sve aviokompanije', sort = 'Najniža cena';
   late DateTime firstDate = selectedDate;
   DateTime get selectedDate =>
@@ -66,7 +67,15 @@ class _ResultsScreenState extends State<ResultsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      CatalogService.instance,
+      NotificationService.instance,
+    ]),
+    builder: (context, _) => _results(context),
+  );
+
+  Widget _results(BuildContext context) {
     final b = widget.b;
     final lists = SessionLists.instance;
     final result = availableFlights(selectedDate).toList()
@@ -349,9 +358,18 @@ class _ResultsScreenState extends State<ResultsScreen> {
                           tooltip: lists.isFavorite(f, selectedDate)
                               ? 'Ukloni iz omiljenih'
                               : 'Sačuvaj let',
-                          onPressed: () => setState(
-                            () => lists.toggleFavorite(f, selectedDate),
-                          ),
+                          onPressed: savingFavorite
+                              ? null
+                              : () async {
+                                  setState(() => savingFavorite = true);
+                                  await firebaseAction(
+                                    context,
+                                    () => lists.toggleFavorite(f, selectedDate),
+                                  );
+                                  if (mounted) {
+                                    setState(() => savingFavorite = false);
+                                  }
+                                },
                           icon: Icon(
                             lists.isFavorite(f, selectedDate)
                                 ? Icons.favorite
@@ -362,8 +380,9 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       ],
                     ),
                     const SizedBox(height: 18),
-                    flightTimes(b, f),
+                    flightTimes(b, f, selectedDate),
                     small(
+                      '${f.isDemoSchedule ? 'Demonstracioni let · ' : ''}'
                       '${f.status} · Slobodna sedišta: ${NotificationService.instance.availableSeats(f, selectedDate)}',
                     ),
                     const SizedBox(height: 18),
@@ -399,7 +418,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
   }
 }
 
-Widget flightTimes(Booking b, Flight f) => Row(
+Widget flightTimes(Booking b, Flight f, DateTime day) => Row(
   mainAxisAlignment: MainAxisAlignment.spaceBetween,
   children: [
     Column(
@@ -434,7 +453,7 @@ Widget flightTimes(Booking b, Flight f) => Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
-          f.arrival,
+          f.arrivalLabel(day),
           style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500),
         ),
         small(b.code(f.destination)),

@@ -589,8 +589,10 @@ class _SearchScreenState extends State<SearchScreen> {
                           return;
                         }
                         b.reference = null;
+                        b.reservationAttemptId = null;
                         b.bookedTotal = null;
                         b.status = 'Potvrđena';
+                        b.flightStatus = null;
                         open(context, ResultsScreen(b: b));
                       },
                       icon: const Icon(Icons.search, size: 19),
