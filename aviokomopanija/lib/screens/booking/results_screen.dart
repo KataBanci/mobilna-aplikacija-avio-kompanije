@@ -69,6 +69,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
+      AuthService.changes,
       CatalogService.instance,
       NotificationService.instance,
     ]),
@@ -354,29 +355,31 @@ class _ResultsScreenState extends State<ResultsScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
-                        IconButton(
-                          tooltip: lists.isFavorite(f, selectedDate)
-                              ? 'Ukloni iz omiljenih'
-                              : 'Sačuvaj let',
-                          onPressed: savingFavorite
-                              ? null
-                              : () async {
-                                  setState(() => savingFavorite = true);
-                                  await firebaseAction(
-                                    context,
-                                    () => lists.toggleFavorite(f, selectedDate),
-                                  );
-                                  if (mounted) {
-                                    setState(() => savingFavorite = false);
-                                  }
-                                },
-                          icon: Icon(
-                            lists.isFavorite(f, selectedDate)
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            color: green,
+                        if (AuthService.currentUser != null)
+                          IconButton(
+                            tooltip: lists.isFavorite(f, selectedDate)
+                                ? 'Ukloni iz omiljenih'
+                                : 'Sačuvaj let',
+                            onPressed: savingFavorite
+                                ? null
+                                : () async {
+                                    setState(() => savingFavorite = true);
+                                    await firebaseAction(
+                                      context,
+                                      () =>
+                                          lists.toggleFavorite(f, selectedDate),
+                                    );
+                                    if (mounted) {
+                                      setState(() => savingFavorite = false);
+                                    }
+                                  },
+                            icon: Icon(
+                              lists.isFavorite(f, selectedDate)
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                              color: green,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 18),

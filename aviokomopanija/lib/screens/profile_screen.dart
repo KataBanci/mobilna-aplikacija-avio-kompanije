@@ -45,18 +45,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final user = AuthService.currentUser;
     if (user == null) {
-      return GuestSignIn(
+      return const GuestSignIn(
         message: 'Prijavi se ili se registruj da pristupiš svom profilu.',
-        actions: [
-          TextButton(
-            onPressed: () => openPage(const RecentDestinationsScreen()),
-            child: const Text('Nedavno pregledane destinacije'),
-          ),
-          TextButton(
-            onPressed: () => openPage(const FavoriteFlightsScreen()),
-            child: const Text('Omiljeni letovi'),
-          ),
-        ],
       );
     }
     final name = user['name'] ?? 'Gost';

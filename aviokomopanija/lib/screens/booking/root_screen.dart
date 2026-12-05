@@ -30,18 +30,20 @@ class _BookingHomeState extends State<BookingHome> {
       NotificationService.instance,
     ]),
     builder: (context, _) => Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: tab == 3
-                ? ProfileScreen(onBack: () => selectTab(0))
-                : tab == 2
-                ? TripsScreen(b: b, onFindFlight: () => selectTab(1))
-                : SearchScreen(b: b, explore: tab == 0, key: ValueKey(tab)),
-          ),
-        ),
-      ),
+      body: tab == 0
+          ? SearchScreen(b: b, explore: true, key: const ValueKey(0))
+          : SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: tab == 3
+                      ? ProfileScreen(onBack: () => selectTab(0))
+                      : tab == 2
+                      ? TripsScreen(b: b, onFindFlight: () => selectTab(1))
+                      : SearchScreen(b: b, key: ValueKey(tab)),
+                ),
+              ),
+            ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: selectTab,

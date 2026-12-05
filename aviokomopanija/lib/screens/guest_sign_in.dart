@@ -5,12 +5,7 @@ import 'auth/register.dart';
 
 class GuestSignIn extends StatelessWidget {
   final String message;
-  final List<Widget> actions;
-  const GuestSignIn({
-    super.key,
-    required this.message,
-    this.actions = const [],
-  });
+  const GuestSignIn({super.key, required this.message});
 
   @override
   Widget build(BuildContext context) => Center(
@@ -41,7 +36,6 @@ class GuestSignIn extends StatelessWidget {
             ),
             child: const Text('Registruj se'),
           ),
-          ...actions,
         ],
       ),
     ),
