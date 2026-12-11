@@ -62,6 +62,7 @@ class CitiesScreen extends StatelessWidget {
               ? 3
               : 2;
           return GridView.builder(
+            physics: const ClampingScrollPhysics(),
             padding: const EdgeInsets.all(16),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
@@ -202,6 +203,7 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(city.name)),
       body: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 850),
@@ -307,6 +309,7 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
                           SizedBox(
                             height: 180,
                             child: ListView(
+                              physics: const ClampingScrollPhysics(),
                               scrollDirection: Axis.horizontal,
                               children: [
                                 for (final photo in city.gallery)
@@ -328,7 +331,7 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
                           children: [
                             Text(
                               cityReviews.isEmpty
-                                  ? 'Još nema lokalnih recenzija.'
+                                  ? 'Još nema recenzija za ovaj grad.'
                                   : 'Ocena: ${(cityReviews.fold<int>(0, (n, r) => n + r.stars) / cityReviews.length).toStringAsFixed(1)}/5 · Recenzije: ${cityReviews.length}',
                             ),
                             for (final r in cityReviews)
@@ -401,9 +404,7 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
                               child: Text(
                                 guestReview
                                     ? 'Prijavi se za ocenjivanje'
-                                    : review == null
-                                    ? 'Sačuvaj ocenu'
-                                    : 'Izmeni ocenu',
+                                    : 'Sačuvaj ocenu',
                               ),
                             ),
                             if (review != null)
@@ -428,9 +429,6 @@ class _CityDetailsScreenState extends State<CityDetailsScreen> {
                                       },
                                 child: const Text('Ukloni svoju recenziju'),
                               ),
-                            const Text(
-                              'Administrator može ukloniti neprimerene recenzije.',
-                            ),
                           ],
                         ),
                       ),

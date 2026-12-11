@@ -84,11 +84,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         () => openPage(const PaymentMethodsPage()),
       ),
       (
-        'Program lojalnosti',
-        Icons.shield_outlined,
-        () => openPage(const LoyaltyPage()),
-      ),
-      (
         'Obaveštenja',
         Icons.notifications_none_rounded,
         () => openPage(const NotificationsScreen()),

@@ -33,6 +33,56 @@ class _TripsScreenState extends State<TripsScreen> {
   static const _surface = Color(0xFFFCFBF6);
   static const _accent = Color(0xFFE5EDE4);
   static const _secondaryText = Color(0xFF59655E);
+  static const _tips = [
+    ('Dođite na aerodrom najmanje dva sata pre kraćeg leta.', Icons.schedule),
+    (
+      'Za međunarodne letove planirajte dolazak na aerodrom tri sata ranije.',
+      Icons.flight_takeoff,
+    ),
+    ('Pre putovanja proverite datum važenja pasoša.', Icons.badge_outlined),
+    (
+      'Proverite dozvoljene dimenzije i težinu prtljaga pre polaska.',
+      Icons.luggage_outlined,
+    ),
+    (
+      'Sačuvajte kartu za ukrcavanje na svom telefonu.',
+      Icons.airplane_ticket_outlined,
+    ),
+    ('Napunite telefon pre odlaska na aerodrom.', Icons.battery_charging_full),
+    (
+      'Proverite vremensku prognozu na odredištu pre pakovanja.',
+      Icons.wb_cloudy_outlined,
+    ),
+    (
+      'Razmislite o kupovini putnog zdravstvenog osiguranja.',
+      Icons.health_and_safety_outlined,
+    ),
+    ('Redovno proveravajte status leta pre polaska.', Icons.departure_board),
+    (
+      'Proverite pravila za unošenje tečnosti u ručni prtljag.',
+      Icons.water_drop_outlined,
+    ),
+    (
+      'Preuzmite mape odredišta za korišćenje bez interneta.',
+      Icons.map_outlined,
+    ),
+    (
+      'Dokumenta i vredne predmete držite u ručnom prtljagu.',
+      Icons.backpack_outlined,
+    ),
+    (
+      'Unapred isplanirajte prevoz od aerodroma do smeštaja.',
+      Icons.directions_bus_outlined,
+    ),
+    (
+      'Proverite valutu i dostupne načine plaćanja na odredištu.',
+      Icons.currency_exchange,
+    ),
+    (
+      'Pre putovanja proverite da li vam je potrebna viza.',
+      Icons.fact_check_outlined,
+    ),
+  ];
   _TripFilter _filter = _TripFilter.upcoming;
 
   @override
@@ -155,31 +205,42 @@ class _TripsScreenState extends State<TripsScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
-              const Text(
-                'Savet za putovanje',
-                style: TextStyle(
-                  color: green,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
+              if (_filter == _TripFilter.upcoming) ...[
+                const SizedBox(height: 24),
+                const Text(
+                  'Saveti za putovanje',
+                  style: TextStyle(
+                    color: green,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              _card(
-                const Row(
+                const SizedBox(height: 14),
+                Column(
+                  spacing: 8,
                   children: [
-                    Icon(Icons.schedule, color: green),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Za kraće letove dođite na aerodrom najmanje dva sata ranije.',
-                        style: TextStyle(color: _secondaryText, height: 1.5),
+                    for (final (text, icon) in _tips)
+                      _card(
+                        Row(
+                          children: [
+                            Icon(icon, color: green),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                text,
+                                style: const TextStyle(
+                                  color: _secondaryText,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        padding: const EdgeInsets.all(18),
                       ),
-                    ),
                   ],
                 ),
-                padding: const EdgeInsets.all(18),
-              ),
+              ],
             ],
           ),
         ),

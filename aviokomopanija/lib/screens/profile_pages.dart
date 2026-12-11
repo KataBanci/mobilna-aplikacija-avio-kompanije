@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/auth_service.dart';
 import '../widgets/firebase_action.dart';
@@ -329,78 +331,159 @@ class _PaymentMethodsPageState extends State<PaymentMethodsPage> {
   );
 }
 
-class LoyaltyPage extends StatefulWidget {
-  const LoyaltyPage({super.key});
-
-  @override
-  State<LoyaltyPage> createState() => _LoyaltyPageState();
-}
-
-class _LoyaltyPageState extends State<LoyaltyPage> {
-  bool saving = false;
-  @override
-  Widget build(BuildContext context) => ProfilePage(
-    title: 'Program lojalnosti',
-    children: [
-      const Text('Demonstraciono članstvo u programu AirVista.'),
-      const SizedBox(height: 12),
-      if (saving) const LinearProgressIndicator(),
-      SwitchListTile(
-        title: const Text('Članstvo'),
-        subtitle: Text(AuthService.loyaltyMember ? 'Aktivno' : 'Neaktivno'),
-        value: AuthService.loyaltyMember,
-        onChanged: saving
-            ? null
-            : (member) async {
-                setState(() => saving = true);
-                await firebaseAction(
-                  context,
-                  () => AuthService.setLoyaltyMembership(member),
-                );
-                if (mounted) setState(() => saving = false);
-              },
-      ),
-    ],
-  );
-}
-
 class HelpCenterPage extends StatelessWidget {
   const HelpCenterPage({super.key});
 
+  static const _exampleEmail = 'podrska@airvista.example';
+  static const _supportEmail = String.fromEnvironment('AIRVISTA_SUPPORT_EMAIL');
+
+  Future<void> _openSupportEmail(BuildContext context) async {
+    final subject = Uri.encodeComponent('AirVista – Korisnička podrška');
+    final email = Uri(
+      scheme: 'mailto',
+      path: _supportEmail,
+      query: 'subject=$subject',
+    );
+    try {
+      if (await launchUrl(email, mode: LaunchMode.externalApplication)) return;
+    } on PlatformException {
+      // Show the same feedback when the device cannot open an email client.
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Aplikacija za e-poštu nije dostupna.')),
+    );
+  }
+
+  static const _questions = [
+    (
+      'Kako da pronađem odgovarajući let?',
+      'Unesite mesto polaska, odredište, datum putovanja i broj putnika. Nakon pokretanja pretrage prikazaće se dostupni letovi i njihove cene.',
+    ),
+    (
+      'Kako da rezervišem let?',
+      'Prijavite se i izaberite željeni let. Unesite podatke o putnicima, odaberite sedišta i potvrdite rezervaciju.',
+    ),
+    (
+      'Gde mogu da pronađem svoju rezervaciju?',
+      'Nakon prijave otvorite karticu „Putovanja“. Pronađite željeno putovanje i izaberite „Pregledaj rezervaciju“.',
+    ),
+    (
+      'Kako da izaberem sedište?',
+      'Tokom procesa rezervacije prikazuje se raspored sedišta u avionu. Izaberite željeno slobodno sedište i nastavite sa rezervacijom.',
+    ),
+    (
+      'Kako funkcioniše plaćanje?',
+      'Nakon unosa podataka o putnicima i izbora sedišta prikazuje se ukupna cena rezervacije. Plaćanje je demonstraciono i nema naplate. Koristite samo probne podatke.',
+    ),
+    (
+      'Kako da ponovo upotrebim podatke putnika?',
+      'U profilu otvorite „Sačuvani putnici“ i dodajte ime i prezime putnika. Pri unosu podataka za novu rezervaciju izaberite „Izaberi sačuvanog putnika“.',
+    ),
+    (
+      'Gde mogu da vidim informacije o prtljagu?',
+      'Informacije o prtljagu možete pronaći u detaljima izabranog leta.',
+    ),
+    (
+      'Da li mogu da pretražujem letove bez registracije?',
+      'Da. Pretraga i pregled dostupnih letova mogući su bez registracije, dok je za rezervaciju potrebno prijaviti se na korisnički nalog.',
+    ),
+    (
+      'Kako da promenim podatke na svom profilu?',
+      'Otvorite karticu „Profil“ i izaberite „Lični podaci“. Tu možete da izmenite ime, prezime i broj telefona ili promenite imejl adresu.',
+    ),
+    (
+      'Šta da radim ako zaboravim lozinku?',
+      'Na ekranu za prijavu unesite imejl adresu i izaberite „Zaboravljena lozinka“. Ako nalog postoji, stići će vam imejl sa uputstvima za promenu lozinke.',
+    ),
+    (
+      'Kako da ostavim recenziju destinacije?',
+      'Prijavite se i otvorite željenu destinaciju. U odeljku „Ocene i recenzije“ izaberite broj zvezdica, po želji unesite komentar i pritisnite „Sačuvaj ocenu“.',
+    ),
+  ];
+
   @override
-  Widget build(BuildContext context) => const ProfilePage(
-    title: 'Centar za pomoć',
-    children: [
-      ExpansionTile(
-        title: Text('Gde mogu da nađem svoju rezervaciju?'),
-        children: [
-          ListTile(
-            title: Text(
-              'Otvorite karticu Putovanja i izaberite „Pregledaj rezervaciju“.',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasSupportEmail =
+        _supportEmail.isNotEmpty &&
+        !_supportEmail.toLowerCase().endsWith('.example');
+    return ProfilePage(
+      title: 'Centar za pomoć',
+      children: [
+        Text('Često postavljana pitanja', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        const Text(
+          'Pronađite odgovore na najčešća pitanja o korišćenju aplikacije AirVista.',
+        ),
+        const SizedBox(height: 24),
+        for (final (question, answer) in _questions)
+          Card.outlined(
+            margin: const EdgeInsets.only(bottom: 8),
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              key: PageStorageKey(question),
+              title: Text(question),
+              expandedAlignment: Alignment.centerLeft,
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [Text(answer)],
             ),
           ),
-        ],
-      ),
-      ExpansionTile(
-        title: Text('Kako funkcioniše plaćanje?'),
-        children: [
-          ListTile(
-            title: Text(
-              'Plaćanje je probno i nema naplate. Koristite samo probne podatke.',
+        const SizedBox(height: 16),
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: theme.colorScheme.secondaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.support_agent, color: theme.colorScheme.primary),
+                const SizedBox(height: 12),
+                Text(
+                  'Potrebna vam je dodatna pomoć?',
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Za sva pitanja u vezi sa letovima, rezervacijama i korisničkim nalogom, kontaktirajte naš tim za podršku.',
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  onTap: hasSupportEmail
+                      ? () => _openSupportEmail(context)
+                      : null,
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.email_outlined,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          hasSupportEmail ? _supportEmail : _exampleEmail,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(Icons.schedule, color: theme.colorScheme.primary),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text('Ponedeljak – petak, 08:00–20:00.'),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-      ExpansionTile(
-        title: Text('Kako da ponovo upotrebim podatke putnika?'),
-        children: [
-          ListTile(
-            title: Text(
-              'Dodajte ime i prezime u Sačuvane putnike, pa izaberite putnika prilikom rezervacije.',
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
+        ),
+      ],
+    );
+  }
 }

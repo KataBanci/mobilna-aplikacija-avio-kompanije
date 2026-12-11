@@ -49,7 +49,6 @@ class AuthService {
   ];
   static String get preferredPaymentMethod =>
       currentUser?['preferredPaymentMethod'] ?? paymentMethods.first;
-  static bool get loyaltyMember => currentUser?['loyaltyMember'] == 'true';
   static Future<String?> login(
     String email,
     String password, {
@@ -64,8 +63,6 @@ class AuthService {
       _backend.savePassengers(passengers);
   static Future<void> setPreferredPaymentMethod(String method) =>
       _backend.updateProfile({'preferredPaymentMethod': method});
-  static Future<void> setLoyaltyMembership(bool member) =>
-      _backend.updateProfile({'loyaltyMember': member});
   static Future<void> setBlocked(String email, bool blocked) =>
       _backend.setBlocked(email, blocked);
   static Future<void> resetPassword(String email) =>
@@ -202,6 +199,7 @@ class FirebaseAccounts implements AuthBackend {
           'status': 'Aktivan',
           'registeredAt': FieldValue.serverTimestamp(),
           'preferredPaymentMethod': AuthService.paymentMethods.first,
+          // Required by the deployed Firestore profile schema.
           'loyaltyMember': false,
         });
       });

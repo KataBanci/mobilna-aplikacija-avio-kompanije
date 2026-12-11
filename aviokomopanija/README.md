@@ -20,20 +20,6 @@ Flutter aplikacija za pretragu letova i demonstracione rezervacije, sa interfejs
    flutter run -d emulator-5554 --dart-define=AIRVISTA_SEED_CATALOG=true
    ```
 
-## Unos demonstracionih letova
-
-Kada kolekcija `cities` već sadrži destinacije, pokrenite aplikaciju iz direktorijuma `aviokomopanija` na Android emulatoru.
-
-```powershell
-flutter run -d emulator-5554 --dart-define=AIRVISTA_SEED_DEMO_FLIGHTS=true
-```
-
-Izaberite **Administratorska prijava**, pa **Generiši demonstracione letove**. Proverite broj gradova, usmerenih ruta i novih letova u pregledu i kliknite **Potvrdi unos**. Za 32 grada iz početnog kataloga postoje 992 usmerene rute i do 4.960 novih šablona. Svaka ruta dobija tri direktne opcije i dve sa presedanjem. Tačan broj zavisi od toga koji gradovi i demonstracioni letovi već postoje u Firestore-u.
-
-Upis ide u transakcijama od najviše 40 letova, uz najviše 10.000 pokušaja upisa po potvrdi. Ako se upis prekine zbog kvote ili veze, pokrenite novi pregled kada ponovo možete da upisujete. Već upisani ID-jevi se preskaču. Redovno pokrećite aplikaciju bez ove zastavice.
-
-Za gradove iz početnog kataloga ugrađeni su kodovi aerodroma, približne koordinate i pravila sezonskog vremena. Za dodatni aerodrom unesite kod kroz polje **Aerodrom**, npr. `Grad (ABC)`, i koordinate u polje **Vremenska zona** u formatu `Europe/Belgrade; 44.82; 20.31`. Generator prihvata vremenske zone iz početnog kataloga, `UTC` i fiksne pomake kao što je `UTC+05:30`. Pregled navodi gradove čije podatke treba dopuniti pre upisa.
-
 ## Chrome
 
 Prijavite se u Firebase CLI i pokrenite FlutterFire CLI iz istog direktorijuma. Izaberite postojeći projekat i njegovu Web aplikaciju ili je registrujte prilikom konfiguracije. Proverite **Authentication → Settings → Authorized domains** i dodajte domen na kom testirate, na primer `localhost` ako izostaje.

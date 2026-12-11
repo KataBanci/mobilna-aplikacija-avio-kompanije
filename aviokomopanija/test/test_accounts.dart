@@ -104,7 +104,6 @@ class TestAccounts implements AuthBackend {
       user['status'] = 'Aktivan';
       user.remove('savedPassengers');
       user.remove('preferredPaymentMethod');
-      user.remove('loyaltyMember');
     }
     AuthService.useBackend(TestAccounts());
   }

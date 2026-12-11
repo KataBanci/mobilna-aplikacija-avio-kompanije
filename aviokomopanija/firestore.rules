@@ -30,7 +30,7 @@ service cloud.firestore {
       allow update: if profile(request.resource.data, uid) && (
         (mine(uid) && active() &&
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['name', 'email', 'phone', 'preferredPaymentMethod', 'loyaltyMember']) &&
+            .hasOnly(['name', 'email', 'phone', 'preferredPaymentMethod']) &&
           (request.resource.data.email == resource.data.email || request.resource.data.email == request.auth.token.email)) ||
         (admin() && !mine(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
       );

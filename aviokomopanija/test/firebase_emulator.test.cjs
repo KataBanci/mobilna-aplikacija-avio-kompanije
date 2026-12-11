@@ -128,7 +128,7 @@ test('AirVista na izolovanim Firebase emulatorima', async (t) => {
   });
 
   await t.test('profil, privatni podaci i zabrana samostalnog dodeljivanja uloge', async () => {
-    await updateDoc(doc(first.db, 'users', uid), { phone: '064 123 4567', loyaltyMember: true });
+    await updateDoc(doc(first.db, 'users', uid), { phone: '064 123 4567' });
     await assertFails(updateDoc(doc(first.db, 'users', uid), { role: 'admin' }));
     await assertFails(getDocFromServer(doc(second.db, 'users', uid)));
     await setDoc(doc(first.db, 'users', uid, 'private', 'recent'), { items: ['rim'] });

@@ -285,12 +285,48 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
+      final save = find.widgetWithText(FilledButton, 'Sačuvaj ocenu');
+      await t.scrollUntilVisible(
+        save,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.text('Administrator može ukloniti neprimerene recenzije.'),
+        findsNothing,
+      );
+      for (final (stars, comment) in [
+        (4, 'Lep grad'),
+        (5, 'Lep grad'),
+        (5, 'Vredi posetiti'),
+      ]) {
+        if (stars != CatalogService.instance.reviews.single.stars) {
+          final star = find.byTooltip('$stars od 5 zvezdica');
+          await t.ensureVisible(star);
+          await t.tap(star);
+        }
+        if (comment != CatalogService.instance.reviews.single.comment) {
+          final field = find.byType(TextField);
+          await t.ensureVisible(field);
+          await t.enterText(field, comment);
+        }
+        await t.ensureVisible(save);
+        await t.tap(save);
+        await t.pumpAndSettle();
+        expect(find.text('Ocena je sačuvana.'), findsOneWidget);
+        expect(CatalogService.instance.reviews.single.stars, stars);
+        expect(CatalogService.instance.reviews.single.comment, comment);
+        await t.pump(const Duration(seconds: 4));
+        await t.pumpAndSettle();
+      }
+      final updatedReview = find.text('Kata Banči · 5/5\nVredi posetiti');
+      expect(updatedReview, findsOneWidget);
       admin();
       CatalogService.instance.deleteReview(
         CatalogService.instance.reviews.single,
       );
       await t.pumpAndSettle();
-      expect(find.text('Kata Banči · 4/5\nLep grad'), findsNothing);
+      expect(updatedReview, findsNothing);
       final edited = City(
         'Novo ime',
         'Srbija',

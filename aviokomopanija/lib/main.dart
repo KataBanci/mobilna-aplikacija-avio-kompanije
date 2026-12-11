@@ -104,6 +104,7 @@ class _MyAppState extends State<MyApp> {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       scrollBehavior: const MaterialScrollBehavior().copyWith(
+        overscroll: false,
         dragDevices: {
           PointerDeviceKind.touch,
           PointerDeviceKind.mouse,
