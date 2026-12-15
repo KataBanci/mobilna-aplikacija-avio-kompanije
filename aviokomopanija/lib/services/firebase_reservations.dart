@@ -1,3 +1,4 @@
+import 'payment_service.dart';
 import 'dart:async';
 
 import 'firebase_connection.dart';
@@ -127,117 +128,7 @@ class FirebaseReservations {
     );
   }
 
-  Future<String?> complete(Booking booking) async {
-    final uid = AuthService.uid;
-    if (uid == null) return 'Prijavite se da završite rezervaciju.';
-    final pendingId = booking.reference ?? booking.reservationAttemptId;
-    final reservation = pendingId == null
-        ? _reservations.doc()
-        : _reservations.doc(pendingId);
-    booking.reservationAttemptId = reservation.id;
-    final segments = booking.segments.toList();
-    final keys = segments.map((s) => instanceId(s.flight, s.date)).toList();
-    final conflicts = <String, Set<String>>{};
-    try {
-      await db
-          .collection('flights')
-          .doc(booking.flight.key)
-          .get(const GetOptions(source: Source.server));
-      await db.runTransaction((tx) async {
-        conflicts.clear();
-        final existing = await tx.get(reservation);
-        if (existing.exists) {
-          if (existing.data()?['userId'] != uid) {
-            throw StateError('Rezervacija nije dostupna.');
-          }
-          return;
-        }
-        final validation = service.validateBooking(
-          booking,
-          checkOccupancy: false,
-        );
-        if (validation != null) throw StateError(validation);
-        final oldSeats = <Set<String>>[];
-        final snapshots = <Json>[];
-        for (var i = 0; i < segments.length; i++) {
-          final segment = segments[i];
-          final flight = await tx.get(
-            db.collection('flights').doc(segment.flight.key),
-          );
-          final data = flight.data();
-          if (data == null) throw StateError('Let više nije dostupan.');
-          final current = flightFromData(data);
-          if (current.status == 'Otkazan' ||
-              current.status == 'Završen' ||
-              current.origin != segment.flight.origin ||
-              current.destination != segment.flight.destination ||
-              current.price != segment.flight.price ||
-              current.departure != segment.flight.departure ||
-              current.arrival != segment.flight.arrival ||
-              (current.date != null &&
-                  dayKey(current.date!) != dayKey(segment.date))) {
-            throw StateError('Podaci o letu su promenjeni. Ponovite pretragu.');
-          }
-          final occupiedDoc = await tx.get(_instances.doc(keys[i]));
-          final seats = Set<String>.from(occupiedDoc.data()?['seats'] ?? []);
-          final taken = segment.seats.values
-              .where((s) => seats.contains(s) || !current.hasSeat(s))
-              .toSet();
-          if (taken.isNotEmpty) conflicts[keys[i]] = taken;
-          oldSeats.add(seats);
-          snapshots.add(data);
-        }
-        if (conflicts.isNotEmpty) {
-          throw StateError('Izabrano sedište više nije dostupno.');
-        }
-        final lockSeats = segments.map((s) => s.seats.values.toList()).toList();
-        for (var i = 0; i < segments.length; i++) {
-          tx.set(_instances.doc(keys[i]), {
-            'flightId': segments[i].flight.key,
-            'day': dayKey(segments[i].date),
-            'date': writeDay(segments[i].date),
-            'seats': [...oldSeats[i], ...lockSeats[i]],
-            'lastReservation': reservation.id,
-          });
-        }
-        tx.set(reservation, {
-          ...bookingData(booking),
-          'reference': reservation.id,
-          'userId': uid,
-          'date': writeDay(booking.date),
-          'returnDate': booking.roundTrip ? writeDay(booking.returnDate) : null,
-          if (!booking.roundTrip) 'returnSeats': <String, String>{},
-          'flight': snapshots.first,
-          'returnFlight': snapshots.length == 2 ? snapshots.last : null,
-          'outboundInstance': keys.first,
-          'returnInstance': keys.length == 2 ? keys.last : null,
-          'outboundSeats': lockSeats.first,
-          'inboundSeats': lockSeats.length == 2 ? lockSeats.last : [],
-          'createdAt': FieldValue.serverTimestamp(),
-          'history': ['Rezervacija potvrđena. Demonstraciono plaćanje.'],
-        });
-        tx.set(
-          _notifications.doc('confirmation-${reservation.id}'),
-          _notice(
-            uid,
-            'Rezervacija potvrđena',
-            '${booking.route} · ${booking.dateLabel}',
-            'confirmation',
-            reference: reservation.id,
-          ),
-        );
-      });
-      booking.reference = reservation.id;
-      return null;
-    } on StateError catch (error) {
-      for (final entry in conflicts.entries) {
-        _occupied.putIfAbsent(entry.key, () => {}).addAll(entry.value);
-      }
-      return error.message;
-    } catch (error) {
-      return AuthService.errorMessage(error);
-    }
-  }
+  Future<String?> complete(Booking booking) => PaymentService.pay(booking);
 
   Json _notice(
     String uid,

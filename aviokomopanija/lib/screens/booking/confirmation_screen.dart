@@ -58,6 +58,7 @@ class ConfirmationScreen extends StatelessWidget {
               ],
             ),
           ),
+          Text('Plaćanje: ${b.paymentLabel}'),
           priceSummary(b),
         ],
         action(

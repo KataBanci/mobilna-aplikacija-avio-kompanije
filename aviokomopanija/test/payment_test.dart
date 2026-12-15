@@ -61,7 +61,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
   testWidgets(
-    'Neispravna kartica se odbija, probno plaćanje potvrđuje rezervaciju',
+    'Bez Stripe potvrde nema rezervacije ni lokalnog unosa kartice',
     (t) async {
       t.view.physicalSize = const Size(393, 852);
       t.view.devicePixelRatio = 1;
@@ -71,41 +71,12 @@ void main() {
       b.passengers.add({'first': 'Marko', 'last': 'Petrović'});
       b.seats[0] = '4D';
       await t.pumpWidget(MaterialApp(home: PaymentScreen(b: b)));
-      await t.tap(find.text('Plati · 89 €'));
+      expect(find.byType(TextFormField), findsNothing);
+      await t.tap(find.text('Plati rezervaciju'));
       await t.pumpAndSettle();
-      expect(
-        find.text('Unesite ispravan probni broj kartice.'),
-        findsOneWidget,
-      );
       expect(b.reference, isNull);
-      final fields = find.byType(TextFormField);
-      await t.enterText(fields.at(0), '4242 4242 4242 4242');
-      final expiryYear = (DateTime.now().year + 2) % 100;
-      await t.enterText(
-        fields.at(1),
-        '12/${expiryYear.toString().padLeft(2, '0')}',
-      );
-      await t.enterText(fields.at(2), '123');
-      await t.enterText(fields.at(3), 'Marko Petrović');
-      await t.ensureVisible(find.byType(CheckboxListTile));
-      await t.tap(find.byType(CheckboxListTile));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Plati · 89 €'));
-      await t.pumpAndSettle();
-      expect(find.byType(ConfirmationScreen), findsOneWidget);
-      expect(b.reference, startsWith('AV'));
-      await t.ensureVisible(find.text('Pregledaj rezervaciju'));
-      await t.tap(find.text('Pregledaj rezervaciju'));
-      await t.pumpAndSettle();
-      expect(find.byType(ReservationScreen), findsOneWidget);
-      expect(find.text('Marko Petrović'), findsOneWidget);
-      expect(find.text('4D'), findsOneWidget);
-      expect(find.text('Nazad na početnu'), findsOneWidget);
-      expect(find.byTooltip('Početna'), findsOneWidget);
-      await t.tap(find.byTooltip('Nazad'));
-      await t.pumpAndSettle();
-      expect(find.byType(ConfirmationScreen), findsOneWidget);
-      expect(t.takeException(), isNull);
+      expect(find.byType(ConfirmationScreen), findsNothing);
+      expect(b.paymentLabel, 'Bez podataka o plaćanju');
     },
   );
 }

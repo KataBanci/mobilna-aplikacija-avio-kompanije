@@ -102,6 +102,7 @@ class ReservationScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        Text('Plaćanje: ${b.paymentLabel}'),
         priceSummary(b),
         TextButton.icon(
           onPressed: () => goHome(context, b, 2),

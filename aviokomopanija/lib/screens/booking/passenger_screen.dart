@@ -123,17 +123,25 @@ class _PassengerScreenState extends State<PassengerScreen> {
                           data[i]['birthIso'] ?? '',
                         );
                         if (birth == null) return 'Izaberite datum rođenja.';
-                        final travel = widget.b.date;
-                        var age = travel.year - birth.year;
-                        if (travel.month < birth.month ||
-                            (travel.month == birth.month &&
-                                travel.day < birth.day)) {
-                          age--;
+                        if (birth.isAfter(DateTime.now())) {
+                          return 'Proverite datum rođenja.';
                         }
-                        if ((type(i) == 'Odrasla osoba' && age < 12) ||
-                            (type(i) == 'Dete' && (age < 2 || age >= 12)) ||
-                            (type(i) == 'Beba' && age >= 2)) {
-                          return 'Uzrast ne odgovara vrsti putnika.';
+                        for (final travel in [
+                          widget.b.date,
+                          if (widget.b.roundTrip && widget.b.returnDate != null)
+                            widget.b.returnDate!,
+                        ]) {
+                          var age = travel.year - birth.year;
+                          if (travel.month < birth.month ||
+                              (travel.month == birth.month &&
+                                  travel.day < birth.day)) {
+                            age--;
+                          }
+                          if ((type(i) == 'Odrasla osoba' && age < 12) ||
+                              (type(i) == 'Dete' && (age < 2 || age >= 12)) ||
+                              (type(i) == 'Beba' && age >= 2)) {
+                            return 'Uzrast ne odgovara vrsti putnika.';
+                          }
                         }
                         return null;
                       },

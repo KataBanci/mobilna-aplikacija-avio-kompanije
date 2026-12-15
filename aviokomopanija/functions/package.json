@@ -1,0 +1,19 @@
+{
+  "name": "airvista-functions",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^13",
+    "firebase-functions": "^6",
+    "stripe": "^18"
+  },
+  "overrides": {
+    "@firebase/database-types": "1.0.22"
+  }
+}

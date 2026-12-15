@@ -1,5 +1,7 @@
 # AirVista
 
+Za probno plaćanje pogledajte [Stripe Sandbox i tri PowerShell terminala](STRIPE.md).
+
 Flutter aplikacija za pretragu letova i demonstracione rezervacije, sa interfejsom na srpskom jeziku. Android aplikacija koristi postojeći Firebase projekat `aviokompanija-df04e` i identifikator `com.example.aviokomopanija`.
 
 ## Prvo pokretanje sa stvarnom bazom
@@ -45,7 +47,7 @@ Postojeći `firebase_options.dart` podržava i `--dart-define=FIREBASE_WEB_API_K
 | `flightInstances/{flightId}~{YYYY-MM-DD}` | Kalendar zauzetih sedišta, bez putničkih podataka |
 | `notifications/{id}` | Obaveštenje za UID primaoca, tip, status čitanja i opcionalna veza sa letom ili rezervacijom |
 
-Rezervacija, potvrda i zauzimanje sedišta upisuju se zajedno u transakciji. Pravila proveravaju vezu sa oba dokumenta o zauzetosti, cene iz kataloga, tarifu, dodatke i sedišta. Datumi letova i rezervacija upisani su kao Firestore `Timestamp` u ponoć UTC za izabrani kalendarski dan. Datumi kreiranja potiču sa servera.
+Rezervacija, potvrda i zauzimanje sedišta upisuju se zajedno u transakciji. Funkcije proveravaju cene i sedišta za oba smera. Pravila zabranjuju direktno kreiranje rezervacije iz aplikacije. Datumi letova i rezervacija upisani su kao Firestore `Timestamp` u ponoć UTC za izabrani kalendarski dan. Datumi kreiranja potiču sa servera.
 
 Nedavne destinacije i omiljeni letovi gosta privremeno su u memoriji. Raniji lokalni podaci ostaju na uređaju. Raniji lokalni nalozi kreiraju nove Firebase naloge kroz registraciju. Za eventualni ručni prenos kataloga potrebna je provera i rešavanje konflikata pre upisa. Lozinke i evidenciju starih sedišta iz lokalnog fajla treba izostaviti iz takvog prenosa.
 
@@ -57,7 +59,7 @@ Plaćanje je simulirano. Za probnu karticu koristite `4242 4242 4242 4242`, budu
 
 ## Provera
 
-Prošli su `flutter pub get`, `flutter analyze` i svih 26 Flutter testova. Firebase Emulator Suite je prošao devet scenarija, uključujući istovremeno zauzimanje sedišta, privatnost i povratnu rezervaciju za devet putnika. Prošli su i Android integracioni test na `emulator-5554` i `flutter build web`. Provera sa stvarnom bazom zahteva podešavanje projekta iz prvog odeljka.
+Za provere plaćanja i ograničenja pogledajte STRIPE.md.
 
 ```powershell
 flutter pub get

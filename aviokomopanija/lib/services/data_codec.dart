@@ -47,16 +47,19 @@ Flight flightFromData(Map<String, dynamic> d) => Flight(
   capacity: d['capacity'],
   id: d['id'],
 );
+// Firestore limits file to 1500 characters. Store uploaded covers as
+// the first photo in the same document, keeping legacy paths intact.
+const _cover = 'inline:gallery/0';
 Map<String, dynamic> cityData(City c) => {
   'id': c.key,
   'name': c.name,
   'country': c.country,
-  'file': c.file,
+  'file': c.file.startsWith('data:image/') ? _cover : c.file,
   'slogan': c.slogan,
   'about': c.about,
   'attractions': c.attractions,
   'airport': c.airport,
-  'gallery': c.gallery,
+  'gallery': [if (c.file.startsWith('data:image/')) c.file, ...c.gallery],
   'bestTime': c.bestTime,
   'currency': c.currency,
   'language': c.language,
@@ -66,12 +69,14 @@ Map<String, dynamic> cityData(City c) => {
 City cityFromData(Map<String, dynamic> d) => City(
   d['name'],
   d['country'],
-  d['file'],
+  d['file'] == _cover ? d['gallery'].first : d['file'],
   d['slogan'],
   d['about'],
   List<String>.from(d['attractions']),
   airport: d['airport'],
-  gallery: List<String>.from(d['gallery']),
+  gallery: List<String>.from(d['gallery'])
+      .skip(d['file'] == _cover ? 1 : 0)
+      .toList(),
   bestTime: d['bestTime'],
   currency: d['currency'],
   language: d['language'],
@@ -123,8 +128,8 @@ Booking bookingFromData(Map<String, dynamic> d) {
     ..reference = d['reference']
     ..flightStatus = d['flightStatus']
     ..status = d['status']
-    ..paymentMethod = d['paymentMethod']
-    ..paymentStatus = d['paymentStatus']
+    ..paymentMethod = d['paymentMethod'] ?? ''
+    ..paymentStatus = d['paymentStatus'] ?? ''
     ..bookedTotal = d['total'];
   b.extras.addAll(List<int>.from(d['extras']));
   b.seats.addAll(

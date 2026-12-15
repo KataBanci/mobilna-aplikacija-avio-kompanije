@@ -41,6 +41,15 @@ dependencies:
   cloud_firestore: ^7.2.0
   url_launcher: ^6.3.3
   cloud_functions: ^7.1.0
+  file_selector: ^1.1.0
+  image: ^4.13.1
+
+  flutter_stripe: 11.4.0
+
+dependency_overrides:
+  stripe_android: 11.4.0
+  stripe_ios: 11.4.0
+  stripe_platform_interface: 11.4.0
 
 dev_dependencies:
   flutter_test:

@@ -1,4 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:file_selector/file_selector.dart';
+
+import '../../services/destination_photos.dart';
 
 import '../../widgets/firebase_action.dart';
 
@@ -211,6 +216,37 @@ Flight copyFlight(Flight f, {String? status}) => Flight(
 );
 
 // Shared editor keeps long forms scrollable on phone and desktop.
+bool validateAdminForm(FormState form) {
+  final errors = form.validateGranularly();
+  if (errors.isEmpty) return true;
+  final first = errors.first;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (first.mounted) {
+      Scrollable.ensureVisible(
+        first.context,
+        alignment: 0.25,
+        duration: const Duration(milliseconds: 250),
+      );
+    }
+  });
+  return false;
+}
+
+// Keep all fields mounted so validation includes off-screen inputs.
+class _EditorBody extends StatelessWidget {
+  final List<Widget> children;
+  const _EditorBody({required this.children});
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+}
+
 class AdminFields {
   final Map<String, TextEditingController> controllers;
   AdminFields(Map<String, String> values)
@@ -303,8 +339,7 @@ class _FlightEditorState extends State<FlightEditor> {
     title: widget.flight == null ? 'Dodaj let' : 'Izmeni let',
     child: Form(
       key: form,
-      child: ListView(
-        padding: const EdgeInsets.all(24),
+      child: _EditorBody(
         children: [
           fields.field('number', 'Broj leta'),
           fields.field('airline', 'Aviokompanija'),
@@ -384,7 +419,7 @@ class _FlightEditorState extends State<FlightEditor> {
       ? null
       : 'Unesite grad i troslovni kod, npr. Beograd (BEG).';
   Future<void> save() async {
-    if (savingFlight || !form.currentState!.validate()) return;
+    if (savingFlight || !validateAdminForm(form.currentState!)) return;
     if (fields.value('origin') == fields.value('destination')) {
       adminMessage(context, 'Aerodromi moraju biti različiti.');
       return;
@@ -551,25 +586,69 @@ class AdminCitiesScreen extends StatelessWidget {
 
 class CityEditor extends StatefulWidget {
   final City? city;
-  const CityEditor({super.key, this.city});
+  final Future<List<XFile>> Function(bool) picker;
+  const CityEditor({super.key, this.city, this.picker = selectPhotos});
   @override
   State<CityEditor> createState() => _CityEditorState();
 }
 
 class _CityEditorState extends State<CityEditor> {
   bool savingCity = false;
+  bool picking = false;
+  late String cover;
+  late List<String> gallery;
+
+  Future<void> pick(bool multiple) async {
+    setState(() => picking = true);
+    try {
+      final files = await widget.picker(multiple);
+      var size = utf8.encode([if (multiple) cover, ...gallery].join()).length;
+      final photos = <String>[];
+      for (final file in files) {
+        if (!mounted) return;
+        final photo = await preparePhoto(file, gallery: multiple);
+        size += photo.length;
+        if (size > 850000) {
+          throw StateError(
+            'Fotografije su prevelike. Izaberite manje slika ili smanjite rezoluciju.',
+          );
+        }
+        photos.add(photo);
+      }
+      if (!mounted || photos.isEmpty) return;
+      setState(() {
+        if (multiple) {
+          gallery.addAll(photos);
+        } else {
+          cover = photos.first;
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        adminMessage(
+          context,
+          e is StateError
+              ? e.message
+              : 'Slika nije učitana. Probajte JPG, PNG ili WebP.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
   final form = GlobalKey<FormState>();
   late AdminFields fields;
   @override
   void initState() {
     super.initState();
     final c = widget.city;
+    cover = c?.file ?? '';
+    gallery = [...?c?.gallery];
     fields = AdminFields({
       'name': c?.name ?? '',
       'country': c?.country ?? '',
       'airport': c?.airport ?? '',
-      'file': c?.file ?? '',
-      'gallery': c?.gallery.join('\n') ?? '',
       'slogan': c?.slogan ?? '',
       'about': c?.about ?? '',
       'attractions': c?.attractions.join('\n') ?? '',
@@ -592,22 +671,78 @@ class _CityEditorState extends State<CityEditor> {
     title: widget.city == null ? 'Dodaj grad' : 'Izmeni destinaciju',
     child: Form(
       key: form,
-      child: ListView(
-        padding: const EdgeInsets.all(24),
+      child: _EditorBody(
         children: [
           fields.field('name', 'Naziv grada'),
           fields.field('country', 'Država'),
-          fields.field('airport', 'Aerodrom · naziv i kod'),
-          fields.field(
-            'file',
-            'Glavna fotografija · HTTPS URL ili naziv slike iz assets/images',
+          fields.field('airport', 'Aerodrom · naziv i kod', required: false),
+          FormField<String>(
+            validator: (_) =>
+                cover.isEmpty ? 'Izaberite glavnu fotografiju.' : null,
+            builder: (state) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (cover.isNotEmpty)
+                  SizedBox(height: 160, child: destinationImage(cover)),
+                OutlinedButton.icon(
+                  onPressed: picking || savingCity
+                      ? null
+                      : () async {
+                          await pick(false);
+                          if (state.mounted && cover.isNotEmpty) {
+                            state.didChange(cover);
+                          }
+                        },
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text(
+                    cover.isEmpty
+                        ? 'Izaberi glavnu fotografiju'
+                        : 'Promeni glavnu fotografiju',
+                  ),
+                ),
+                if (state.hasError && cover.isEmpty)
+                  Text(
+                    state.errorText!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
           ),
-          fields.field(
-            'gallery',
-            'Galerija · jedna putanja ili HTTPS URL po redu',
-            required: false,
-            lines: 3,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < gallery.length; i++)
+                Stack(
+                  children: [
+                    SizedBox.square(
+                      dimension: 104,
+                      child: destinationImage(gallery[i]),
+                    ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: IconButton.filled(
+                        tooltip: 'Ukloni sliku',
+                        icon: const Icon(Icons.close),
+                        onPressed: picking || savingCity
+                            ? null
+                            : () => setState(() => gallery.removeAt(i)),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ),
+          OutlinedButton.icon(
+            onPressed: picking || savingCity ? null : () => pick(true),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Dodaj slike u galeriju'),
+          ),
+          if (picking) const LinearProgressIndicator(),
+          const SizedBox(height: 16),
           fields.field('slogan', 'Kratak opis'),
           fields.field('about', 'Opis grada', lines: 5),
           fields.field('attractions', 'Znamenitosti · jedna po redu', lines: 4),
@@ -618,10 +753,10 @@ class _CityEditorState extends State<CityEditor> {
           fields.field('budget', 'Okvirni budžet', required: false),
           if (savingCity) const LinearProgressIndicator(),
           FilledButton(
-            onPressed: savingCity
+            onPressed: savingCity || picking
                 ? null
                 : () async {
-                    if (!form.currentState!.validate()) return;
+                    if (!validateAdminForm(form.currentState!)) return;
                     List<String> lines(String key) => fields
                         .value(key)
                         .split('\n')
@@ -634,12 +769,12 @@ class _CityEditorState extends State<CityEditor> {
                         City(
                           fields.value('name'),
                           fields.value('country'),
-                          fields.value('file'),
+                          cover,
                           fields.value('slogan'),
                           fields.value('about'),
                           lines('attractions'),
                           airport: fields.value('airport'),
-                          gallery: lines('gallery'),
+                          gallery: List.of(gallery),
                           bestTime: fields.value('bestTime'),
                           currency: fields.value('currency'),
                           language: fields.value('language'),
@@ -911,7 +1046,7 @@ class AdminReservationDetails extends StatelessWidget {
               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
             ),
             Text('Status rezervacije: ${b.status}'),
-            Text('Plaćanje: ${b.paymentStatus}'),
+            Text('Plaćanje: ${b.paymentLabel}'),
             Text('${b.flight.number} · ${b.route}'),
             Text('${b.dateLabel} · ${b.flight.departure}–${b.flight.arrival}'),
             Text(

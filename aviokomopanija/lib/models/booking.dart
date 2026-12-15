@@ -131,7 +131,16 @@ class Booking extends ChangeNotifier {
   String? paymentMethod;
   String? flightStatus;
   String status = 'Potvrđena';
-  String paymentStatus = 'Demonstraciono plaćanje potvrđeno';
+  String paymentStatus = '';
+  String get paymentLabel => switch (paymentStatus) {
+    'paid' => 'Plaćeno',
+    'pending' => 'Čeka plaćanje',
+    'processing' => 'Plaćanje u obradi',
+    'failed' => 'Neuspešno plaćanje',
+    'cancelled' => 'Otkazano',
+    '' => 'Bez podataka o plaćanju',
+    _ => paymentStatus,
+  };
   int? bookedTotal;
   final List<String> history = [];
   int get count => adults + children + infants;

@@ -100,13 +100,7 @@ void main() {
     expect(await service.completeBooking(other), isNull);
     final before = service.bookings.length;
     await t.pumpWidget(MaterialApp(home: PaymentScreen(b: b)));
-    await t.ensureVisible(find.text('PayPal'));
-    await t.tap(find.text('PayPal'));
-    await t.pumpAndSettle();
-    await t.ensureVisible(find.byType(CheckboxListTile));
-    await t.tap(find.byType(CheckboxListTile));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Plati · ${b.total} €'));
+    await t.tap(find.text('Plati rezervaciju'));
     await t.pumpAndSettle();
 
     expect(
@@ -126,10 +120,9 @@ void main() {
     expect(b.seats[0], '1A');
     expect(b.returnSeats[0], '2A');
     expect(b.total, 298);
-    await t.tap(find.text('Plati · 298 €'));
-    await t.pumpAndSettle();
-    expect(find.byType(ConfirmationScreen), findsOneWidget);
-    expect(find.textContaining('Polazak 1A · Povratak 2A'), findsOneWidget);
+    expect(find.byType(ConfirmationScreen), findsNothing);
+    // Exercise the isolated in-memory booking store independently of Stripe.
+    expect(await service.completeBooking(b), isNull);
     expect(service.bookings.length, before + 1);
 
     service.restoreData(service.exportData());

@@ -3,6 +3,9 @@ import 'test_accounts.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:file_selector/file_selector.dart';
+import 'package:aviokomopanija/services/data_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aviokomopanija/models/booking.dart';
 import 'package:aviokomopanija/models/city.dart';
@@ -43,6 +46,72 @@ void main() {
   tearDown(() {
     CatalogSnapshot.restore(original);
     AuthService.logout();
+  });
+
+  testWidgets('Dodavanje i izmena destinacije bez aerodroma', (tester) async {
+    admin();
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final home = tester.element(find.byType(Scaffold));
+    final save = find.text('Sačuvaj destinaciju');
+    Future<void> submit() async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+    }
+
+    final bytes = await tester.runAsync(
+      () => rootBundle.load('assets/images/Paris.jpg'),
+    );
+    adminOpen(
+      home,
+      CityEditor(
+        picker: (_) async => [XFile.fromData(bytes!.buffer.asUint8List())],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await submit();
+    expect(find.text('Obavezno polje.').hitTestable(), findsWidgets);
+    final pick = find.text('Izaberi glavnu fotografiju');
+    await tester.ensureVisible(pick);
+    await tester.runAsync(() async {
+      await tester.tap(pick);
+      for (
+        var i = 0;
+        i < 200 && find.text('Promeni glavnu fotografiju').evaluate().isEmpty;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await tester.pump();
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Promeni glavnu fotografiju'), findsOneWidget);
+    final inputs = find.byType(TextFormField);
+    for (final entry in {
+      0: 'Test grad',
+      1: 'Srbija',
+      3: 'Kratak opis grada',
+      4: 'Duži opis grada',
+      5: 'Trg',
+    }.entries) {
+      await tester.enterText(inputs.at(entry.key), entry.value);
+    }
+    await submit();
+    expect(find.byType(CityEditor), findsNothing);
+    final city = cities.singleWhere((c) => c.name == 'Test grad');
+    adminOpen(home, CityEditor(city: city));
+    await tester.pumpAndSettle();
+    expect(
+      cityFromData(cityData(city)).file,
+      startsWith('data:image/jpeg;base64,'),
+    );
+    await tester.enterText(inputs.at(3), 'Novi opis');
+    await submit();
+    expect(find.byType(CityEditor), findsNothing);
+    expect(cities.singleWhere((c) => c.key == city.key).slogan, 'Novi opis');
   });
 
   test('Blokiranje sprečava prijavu; javni podaci ne sadrže lozinke', () async {

@@ -96,23 +96,6 @@ service cloud.firestore {
       return string(date.year()) + '-' + pad(date.month()) + '-' + pad(date.day());
     }
     function instanceKey(id, date) { return id + '~' + day(date); }
-    function seat(s, capacity) {
-      return s is string && s.matches('[1-9][0-9]{0,2}[A-F]') &&
-        (int(s.replace('[A-F]', '')) - 1) * 6 +
-        (s.matches('.*A') ? 1 : s.matches('.*B') ? 2 : s.matches('.*C') ? 3 :
-          s.matches('.*D') ? 4 : s.matches('.*E') ? 5 : 6) <= capacity;
-    }
-    function validSeats(seats, cap) {
-      return seats.size() >= 1 && seats.size() <= 9 && seat(seats[0], cap) &&
-        (seats.size() < 2 || seat(seats[1], cap)) &&
-        (seats.size() < 3 || seat(seats[2], cap)) &&
-        (seats.size() < 4 || seat(seats[3], cap)) &&
-        (seats.size() < 5 || seat(seats[4], cap)) &&
-        (seats.size() < 6 || seat(seats[5], cap)) &&
-        (seats.size() < 7 || seat(seats[6], cap)) &&
-        (seats.size() < 8 || seat(seats[7], cap)) &&
-        (seats.size() < 9 || seat(seats[8], cap));
-    }
     function beforeSeats(key) { return exists(instance(key)) ? get(instance(key)).data.seats.toSet() : [].toSet(); }
     function lockRemoved(key, id, seats) {
       let after = getAfter(instance(key)).data;
@@ -120,72 +103,9 @@ service cloud.firestore {
       return after.lastReservation == id && before.hasAll(seats) &&
         after.seats.toSet() == before.difference(seats.toSet());
     }
-    function linked(key, id) {
-      return key is string && getAfter(instance(key)).data.lastReservation == id;
-    }
-    function passenger(d, contact) {
-      return d is map &&
-        d.keys().hasOnly(['first', 'last', 'birth', 'birthIso', 'nationality', 'passport', 'email', 'phone']) &&
-        d.first is string && d.last is string && d.birth is string &&
-        d.birthIso is string && d.nationality is string && d.passport is string &&
-        (!contact || (d.email is string && d.phone is string));
-    }
-    function passengers(items) {
-      return passenger(items[0], true) &&
-        (items.size() < 2 || passenger(items[1], false)) &&
-        (items.size() < 3 || passenger(items[2], false)) &&
-        (items.size() < 4 || passenger(items[3], false)) &&
-        (items.size() < 5 || passenger(items[4], false)) &&
-        (items.size() < 6 || passenger(items[5], false)) &&
-        (items.size() < 7 || passenger(items[6], false)) &&
-        (items.size() < 8 || passenger(items[7], false)) &&
-        (items.size() < 9 || passenger(items[8], false));
-    }
-    function premium(seats) {
-      return seats.toSet().intersection(['1A', '1B', '1C', '1D', '1E', '1F'].toSet()).size();
-    }
-    function validTotal(d) {
-      let extras = (0 in d.extras ? 29 : 0) + (1 in d.extras ? 12 : 0) +
-        (2 in d.extras ? 9 : 0) + (3 in d.extras ? 11 : 0);
-      let fare = d.flight.price + d.fare * 30 +
-        (d.roundTrip ? d.returnFlight.price + d.fare * 30 : d.cabin == 'Biznis' ? 100 : 0);
-      return d.extras.hasOnly([0, 1, 2, 3]) && d.extras.size() == d.extras.toSet().size() &&
-        d.total == (fare + extras) * (d.adults + d.children + d.infants) +
-          15 * (premium(d.outboundSeats) + premium(d.inboundSeats));
-    }
-    function confirmationWritten(id, uid) {
-      let n = getAfter(/databases/$(database)/documents/notifications/$('confirmation-' + id)).data;
-      return n.reference == id && n.userId == uid && n.type == 'confirmation' && n.createdAt == request.time;
-    }
-    function newReservation(d, id) {
-      return fields(d, ['userId', 'origin', 'destination', 'date', 'returnDate', 'roundTrip',
-        'adults', 'children', 'infants', 'cabin', 'flight', 'returnFlight', 'fare', 'reference',
-        'flightStatus', 'status', 'paymentStatus', 'paymentMethod', 'total', 'extras', 'seats',
-        'returnSeats', 'passengers', 'history', 'outboundInstance', 'returnInstance',
-        'outboundSeats', 'inboundSeats', 'createdAt']) &&
-        mine(d.userId) && d.reference == id && d.createdAt == request.time &&
-        d.status == 'Potvrđena' && d.flightStatus == null &&
-        d.paymentStatus == 'Demonstraciono plaćanje potvrđeno' && payment(d.paymentMethod) &&
-        d.total is int && d.total >= 0 && d.fare is int && d.fare >= 0 && d.fare <= 2 &&
-        d.adults is int && d.adults >= 1 && d.children is int && d.children >= 0 &&
-        d.infants is int && d.infants >= 0 && d.infants <= d.adults &&
-        d.adults + d.children + d.infants <= 9 && d.extras is list && d.extras.size() <= 20 &&
-        d.passengers is list && d.passengers.size() == d.adults + d.children + d.infants &&
-        confirmationWritten(id, d.userId) &&
-        d.history is list && d.history == ['Rezervacija potvrđena. Demonstraciono plaćanje.'] &&
-        d.cabin in ['Ekonomska', 'Biznis'] && d.date >= request.time.date() &&
-        d.origin == d.flight.origin && d.destination == d.flight.destination &&
-        d.date is timestamp && linked(d.outboundInstance, id) &&
-        ((d.roundTrip == false && d.returnDate == null && d.returnFlight == null &&
-          d.returnInstance == null && d.inboundSeats == [] && d.returnSeats == {}) ||
-         (d.roundTrip == true && d.returnDate >= d.date && d.returnInstance != d.outboundInstance &&
-          d.returnFlight.origin == d.destination && d.returnFlight.destination == d.origin &&
-          linked(d.returnInstance, id))) && validTotal(d);
-    }
     match /reservations/{id} {
       allow get: if admin() || (active() && (resource == null || mine(resource.data.userId)));
       allow list: if admin() || (active() && mine(resource.data.userId));
-      allow create: if active() && newReservation(request.resource.data, id);
       allow update: if admin() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'flightStatus', 'history']) &&
         request.resource.data.history is list &&
@@ -200,20 +120,7 @@ service cloud.firestore {
 
     match /flightInstances/{id} {
       allow read: if true;
-      allow create, update: if active() && validLock(request.resource.data, id);
-      function seatsMatch(seats, selected, count) {
-        return seats is list && seats.size() == count &&
-          selected is map && selected.size() == count &&
-          selected.keys().hasOnly(['0', '1', '2', '3', '4', '5', '6', '7', '8']) &&
-          selected.values().toSet() == seats.toSet();
-      }
-      function availableFlight(snapshot, d, lock) {
-        return snapshot is map && snapshot.id == d.flightId &&
-          snapshot == get(flight(d.flightId)).data &&
-          !(snapshot.status in ['Otkazan', 'Završen']) &&
-          (snapshot.date == null || snapshot.date == d.date) &&
-          lock.toSet().size() == lock.size() && validSeats(lock, snapshot.capacity);
-      }
+      allow update: if admin() && validLock(request.resource.data, id);
       function validLock(d, key) {
         let record = getAfter(reservation(d.lastReservation)).data;
         let outbound = key == record.outboundInstance;
@@ -224,14 +131,9 @@ service cloud.firestore {
           key == instanceKey(d.flightId, d.date) &&
           (key == record.outboundInstance || key == record.returnInstance) &&
           d.seats is list && d.seats.toSet().size() == d.seats.size() &&
-          ((!exists(reservation(d.lastReservation)) && mine(record.userId) && record.status == 'Potvrđena' &&
-            d.date == (outbound ? record.date : record.returnDate) &&
-            seatsMatch(lock, outbound ? record.seats : record.returnSeats, record.adults + record.children) &&
-            availableFlight(outbound ? record.flight : record.returnFlight, d, lock) &&
-            !before.hasAny(lock) && d.seats.toSet() == before.union(lock.toSet())) ||
-           (admin() && resource != null && get(reservation(d.lastReservation)).data.status != 'Otkazana' &&
+          (get(reservation(d.lastReservation)).data.status != 'Otkazana' &&
             record.status == 'Otkazana' && before.hasAll(lock) &&
-            d.seats.toSet() == before.difference(lock.toSet())));
+            d.seats.toSet() == before.difference(lock.toSet()));
       }
     }
     match /notifications/{id} {
@@ -253,11 +155,9 @@ service cloud.firestore {
         let booking = getAfter(reservation(d.reference)).data;
         return d.reference is string && d.flightId == null && mine(d.userId) &&
           booking.userId == d.userId && booking.status == 'Potvrđena' &&
-          ((d.type == 'confirmation' && key == 'confirmation-' + d.reference &&
-            booking.createdAt == request.time && d.title == 'Rezervacija potvrđena' && passengers(booking.passengers)) ||
-           (d.type == 'reminder' && key == 'reminder-' + d.reference &&
+          (d.type == 'reminder' && key == 'reminder-' + d.reference &&
              booking.date == request.time.date() + duration.value(1, 'd') &&
-             d.title == 'Podsetnik za putovanje'));
+             d.title == 'Podsetnik za putovanje');
       }
     }
   }

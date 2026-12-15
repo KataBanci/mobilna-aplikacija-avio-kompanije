@@ -1,4 +1,6 @@
-﻿import 'package:flutter/material.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/gestures.dart';
 import 'package:aviokomopanija/consts/app_colors.dart';
@@ -35,6 +37,10 @@ class _MyAppState extends State<MyApp> {
 
   Future<void> _connect() async {
     await FirebaseConnection.initialize();
+    if (kDebugMode &&
+        const bool.fromEnvironment('USE_LOCAL_STRIPE_FUNCTIONS')) {
+      FirebaseFunctions.instance.useFunctionsEmulator('10.0.2.2', 5001);
+    }
     await Future.wait([
       AuthService.initialize(),
       CatalogService.instance.initialize(),

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../widgets/firebase_action.dart';
@@ -24,7 +26,7 @@ class CityImage extends StatelessWidget {
   final City city;
 
   @override
-  Widget build(BuildContext context) => destinationImage(city.image);
+  Widget build(BuildContext context) => destinationImage(city.file);
 }
 
 Widget destinationImage(String path) {
@@ -33,6 +35,18 @@ Widget destinationImage(String path) {
         color: Color(0xFFDCE5DE),
         child: Center(child: Icon(Icons.landscape_outlined, size: 48)),
       );
+  const prefix = 'data:image/jpeg;base64,';
+  if (path.startsWith(prefix)) {
+    try {
+      return Image.memory(
+        base64Decode(path.substring(prefix.length)),
+        fit: BoxFit.cover,
+        errorBuilder: error,
+      );
+    } on FormatException {
+      return const Icon(Icons.broken_image_outlined);
+    }
+  }
   return path.startsWith('https://') || path.startsWith('http://')
       ? Image.network(path, fit: BoxFit.cover, errorBuilder: error)
       : Image.asset(

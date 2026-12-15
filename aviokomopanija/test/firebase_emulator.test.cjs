@@ -104,6 +104,7 @@ test('AirVista na izolovanim Firebase emulatorima', async (t) => {
     return { app, auth, db };
   };
 
+  const seed = (...args) => env.withSecurityRulesDisabled(ctx => book(ctx.firestore(), ...args));
   const first = createClient('putnik1');
   const second = createClient('putnik2');
   const salt = Date.now();
@@ -183,12 +184,16 @@ test('AirVista na izolovanim Firebase emulatorima', async (t) => {
   });
 
   await t.test('jednosmerna rezervacija, ponovljeni zahtev, potvrda i privatnost', async () => {
-    await book(first.db, uid, 'one-way', '3A');
-    await book(first.db, uid, 'one-way', '3A');
+    await assertFails(book(first.db, uid, 'one-way', '3A'));
+    await assertFails(setDoc(doc(first.db, 'stripePayments','forged'), {status:'paid'}));
+    await assertFails(setDoc(doc(first.db, 'stripeHolds','forged'), {'1A':'fake'}));
+    await seed(uid, 'one-way', '3A');
+    await seed(uid, 'one-way', '3A');
     const ref = doc(first.db, 'reservations', 'one-way');
     assert.equal((await getDocFromServer(ref)).data().total, 148);
     await assertFails(getDocFromServer(doc(second.db, 'reservations', 'one-way')));
-    await assertFails(updateDoc(ref, { paymentStatus: 'Plaćeno' }));
+    await assertFails(updateDoc(ref, { paymentStatus: 'paid' }));
+    await assertFails(updateDoc(doc(staff.db,'reservations','one-way'), {paymentStatus:'paid'}));
     const confirmation = doc(first.db, 'notifications', 'confirmation-one-way');
     await updateDoc(confirmation, { isRead: true });
     assert.equal((await getDocFromServer(confirmation)).data().isRead, true);
@@ -199,14 +204,14 @@ test('AirVista na izolovanim Firebase emulatorima', async (t) => {
   });
 
   await t.test('povratno sedište, ponovni izbor, zamrznuta cena i pokušaj pogrešne cene', async () => {
-    await book(first.db, uid, 'round-trip', '1A', '1B');
+    await seed(uid, 'round-trip', '1A', '1B');
     const reservation = (await getDocFromServer(doc(first.db, 'reservations', 'round-trip'))).data();
     assert.equal(reservation.total, 313);
     await assert.rejects(book(second.db, uid2, 'second-round-trip', '4A', '1B'), /zauzeto/);
     assert.equal((await getDocFromServer(doc(second.db, 'reservations', 'second-round-trip'))).exists(), false);
     const lockRef = doc(guest, 'flightInstances', lockKey(outbound, future(14)));
     assert.equal((await getDocFromServer(lockRef)).data().seats.includes('4A'), false);
-    await book(second.db, uid2, 'second-round-trip', '4A', '4B');
+    await seed(uid2, 'second-round-trip', '4A', '4B');
     await assertFails(book(second.db, uid2, 'fake-price', '2A', null, future(14), 1));
     await updateDoc(doc(staff.db, 'flights', outbound.id), { price: 1000 });
     assert.equal((await getDocFromServer(doc(first.db, 'reservations', 'round-trip'))).data().flight.price, 89);
@@ -215,11 +220,21 @@ test('AirVista na izolovanim Firebase emulatorima', async (t) => {
 
   await t.test('dva uređaja konkurišu za isto sedište i otkazivanje oslobađa oba smera', async () => {
     const results = await Promise.allSettled([
-      book(first.db, uid, 'race-first', '6A'), book(second.db, uid2, 'race-second', '6A'),
+      seed(uid, 'race-first', '6A'), seed(uid2, 'race-second', '6A'),
     ]);
     assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    await env.withSecurityRulesDisabled(ctx => updateDoc(
+      doc(ctx.firestore(), 'reservations', 'round-trip'),
+      { paymentStatus: 'paid', paymentIntentId: 'pi_fixture', paymentAmount: 31300 },
+    ));
+    const flightRef = doc(staff.db, 'flights', inbound.id);
+    await assertFails(deleteDoc(flightRef));
+    await assertFails(deleteDoc(doc(first.db,'flights',inbound.id)));
+    await updateDoc(flightRef,{status:'Otkazan'});
     const cancelRef = doc(staff.db, 'reservations', 'round-trip');
     await assertFails(updateDoc(cancelRef, { status: 'Otkazana' }));
+    await assertFails(updateDoc(cancelRef, { paymentAmount: 1 }));
+    await assertFails(updateDoc(doc(first.db, 'reservations', 'round-trip'), { status: 'Otkazana' }));
     await runTransaction(staff.db, async (tx) => {
       const booking = (await tx.get(cancelRef)).data();
       const refs = [doc(staff.db, 'flightInstances', booking.outboundInstance),
@@ -234,12 +249,23 @@ test('AirVista na izolovanim Firebase emulatorima', async (t) => {
       }
       tx.update(cancelRef, { status: 'Otkazana' });
     });
-    await book(first.db, uid, 'reuse-both', '1A', '1B');
+    const cancelled=(await getDocFromServer(cancelRef)).data();
+    assert.equal(cancelled.status,'Otkazana');
+    assert.equal(cancelled.paymentStatus, 'paid');
+    assert.equal(cancelled.paymentAmount, 31300);
+    assert.equal(cancelled.paymentIntentId, 'pi_fixture');
+    for(const [key,seat] of [[cancelled.outboundInstance,'1A'],[cancelled.returnInstance,'1B']]){
+      const instance=doc(staff.db,'flightInstances',key);
+      assert.ok(!(await getDocFromServer(instance)).data().seats.includes(seat));
+      await assertFails(updateDoc(instance,{seats:[]}));
+    }
+    await updateDoc(flightRef,{status:'Zakazan'});
+    await seed(uid, 'reuse-both', '1A', '1B');
   });
 
   await t.test('povratna rezervacija za devet putnika', async () => {
     const group = ['8A', '8B', '8C', '8D', '8E', '8F', '9A', '9B', '9C'];
-    await book(first.db, uid, 'group', group, group);
+    await seed(uid, 'group', group, group);
     const saved = (await getDocFromServer(doc(first.db, 'reservations', 'group'))).data();
     assert.equal(saved.inboundSeats.length, 9);
     assert.equal(saved.total, 2547);

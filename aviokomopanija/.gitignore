@@ -46,3 +46,14 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+node_modules/
+.env*
+.secret*
+!.env.local.example
+!.secret.local.example
+*firebase-admin*.json
+*serviceAccount*.json
+*service-account*.json
+*-debug.log
+android/.kotlin/
