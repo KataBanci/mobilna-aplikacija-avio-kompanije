@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'test_accounts.dart';
 
 import 'dart:convert';
@@ -11,6 +13,8 @@ import 'package:aviokomopanija/models/booking.dart';
 import 'package:aviokomopanija/models/city.dart';
 import 'package:aviokomopanija/services/auth_service.dart';
 import 'package:aviokomopanija/services/catalog_service.dart';
+import 'package:aviokomopanija/services/demo_flights.dart';
+import 'package:aviokomopanija/services/firebase_catalog.dart';
 
 import 'catalog_snapshot.dart';
 
@@ -36,6 +40,38 @@ Booking reserve(String reference, {DateTime? date, String seat = '4D'}) {
   );
 }
 
+class _DemoCatalog extends Fake implements FirebaseCatalog {
+  late final finish = Completer<void>();
+  int previews = 0, writes = 0;
+  bool empty = false;
+  String? failure;
+
+  @override
+  Future<DemoFlightPlan> previewDemoFlights() async {
+    previews++;
+    final pair = cities.take(2).toList();
+    final plan = DemoFlightPlan(pair, {});
+    return empty
+        ? DemoFlightPlan(pair, plan.pending.map((f) => f.key).toSet())
+        : plan;
+  }
+
+  @override
+  Future<void> seedDemoFlights(
+    DemoFlightPlan plan,
+    void Function(int, int, int, String?) progress,
+  ) async {
+    writes++;
+    await finish.future;
+    progress(
+      failure == null ? plan.pending.length : 0,
+      0,
+      failure == null ? 0 : plan.pending.length,
+      failure,
+    );
+  }
+}
+
 void main() {
   setUp(TestAccounts.install);
   late Map<String, dynamic> original;
@@ -46,6 +82,85 @@ void main() {
   tearDown(() {
     CatalogSnapshot.restore(original);
     AuthService.logout();
+  });
+
+  group('Generisanje demonstracionih letova', () {
+    const screen = MaterialApp(home: AdminFlightsScreen());
+    final generate = find.widgetWithText(
+      OutlinedButton,
+      'Generiši demonstracione letove',
+    );
+    late _DemoCatalog catalog;
+    setUp(() {
+      final previous = CatalogService.instance.remote;
+      addTearDown(() => CatalogService.instance.remote = previous);
+      catalog = _DemoCatalog();
+      CatalogService.instance.remote = catalog;
+    });
+
+    Future<void> confirm(WidgetTester tester) async {
+      admin();
+      await tester.pumpWidget(screen);
+      await tester.tap(generate);
+      await tester.pumpAndSettle();
+      expect(catalog.previews, 0);
+      await tester.tap(find.text('Potvrdi'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('Putnik nema pristup generatoru', (tester) async {
+      user();
+      await tester.pumpWidget(screen);
+      expect(generate, findsNothing);
+      expect(
+        find.text('Pristup je dozvoljen samo administratoru.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Odustajanje ne pokreće generator', (tester) async {
+      admin();
+      await tester.pumpWidget(screen);
+      await tester.tap(generate);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Odustani'));
+      await tester.pumpAndSettle();
+      expect(catalog.previews, 0);
+      expect(catalog.writes, 0);
+    });
+
+    testWidgets('Tokom upisa dugme je zaključano, zatim se vidi broj letova', (
+      tester,
+    ) async {
+      await confirm(tester);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(generate).onPressed, isNull);
+      catalog.finish.complete();
+      await tester.pumpAndSettle();
+      expect(catalog.writes, 1);
+      expect(find.text('Dodato letova: 10.'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(generate).onPressed, isNotNull);
+    });
+
+    testWidgets('Popunjen katalog ne pokreće novi upis', (tester) async {
+      catalog.empty = true;
+      await confirm(tester);
+      await tester.pumpAndSettle();
+      expect(catalog.writes, 0);
+      expect(find.textContaining('već postoje'), findsOneWidget);
+    });
+
+    testWidgets('Greška upisa je vidljiva i dozvoljen je novi pokušaj', (
+      tester,
+    ) async {
+      catalog.failure = 'Proverite internet vezu.';
+      await confirm(tester);
+      catalog.finish.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Proverite internet vezu.'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(generate).onPressed, isNotNull);
+    });
   });
 
   testWidgets('Dodavanje i izmena destinacije bez aerodroma', (tester) async {
@@ -140,7 +255,7 @@ void main() {
 
   test('Slanje određenom korisniku, letu i svim korisnicima', () async {
     final service = NotificationService.instance;
-    AuthService.register('Maja Petrović', 'maja@example.com', 'test12345');
+    AuthService.register('Maja Petrović', 'maja@example.com', 'Test12345');
     user();
     reserve('TARGETED');
     admin();
@@ -169,7 +284,7 @@ void main() {
       ),
       isTrue,
     );
-    AuthService.login('maja@example.com', 'test12345');
+    AuthService.login('maja@example.com', 'Test12345');
     expect(service.items.map((n) => n.title), containsAll(['Lično', 'Svi']));
     expect(service.items.any((n) => n.title == 'Let'), isFalse);
   });

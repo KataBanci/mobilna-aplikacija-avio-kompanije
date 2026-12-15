@@ -293,39 +293,18 @@ class _SavedPassengersPageState extends State<SavedPassengersPage> {
   );
 }
 
-class PaymentMethodsPage extends StatefulWidget {
+class PaymentMethodsPage extends StatelessWidget {
   const PaymentMethodsPage({super.key});
 
   @override
-  State<PaymentMethodsPage> createState() => _PaymentMethodsPageState();
-}
-
-class _PaymentMethodsPageState extends State<PaymentMethodsPage> {
-  bool saving = false;
-  @override
-  Widget build(BuildContext context) => ProfilePage(
+  Widget build(BuildContext context) => const ProfilePage(
     title: 'Načini plaćanja',
     children: [
-      const Text('Izaberite podrazumevani način probnog plaćanja.'),
-      const SizedBox(height: 12),
-      if (saving) const LinearProgressIndicator(),
-      RadioGroup<String>(
-        groupValue: AuthService.preferredPaymentMethod,
-        onChanged: (method) async {
-          if (method == null || saving) return;
-          setState(() => saving = true);
-          await firebaseAction(
-            context,
-            () => AuthService.setPreferredPaymentMethod(method),
-          );
-          if (mounted) setState(() => saving = false);
-        },
-        child: Column(
-          children: [
-            for (final method in AuthService.paymentMethods)
-              RadioListTile<String>(value: method, title: Text(method)),
-          ],
-        ),
+      Text('Stripe probno plaćanje. Koristite samo testnu karticu.'),
+      SizedBox(height: 12),
+      ListTile(
+        leading: Icon(Icons.credit_card),
+        title: Text(AuthService.preferredPaymentMethod),
       ),
     ],
   );

@@ -104,7 +104,7 @@ void main() {
       await AuthService.register(
         'Drugi admin',
         'admin@example.test',
-        'test123',
+        'Test1234',
       ),
       isNotNull,
     );
@@ -119,8 +119,8 @@ void main() {
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Test Putnik');
     await tester.enterText(fields.at(1), 'putnik@example.com');
-    await tester.enterText(fields.at(2), 'probna123');
-    await tester.enterText(fields.at(3), 'probna123');
+    await tester.enterText(fields.at(2), 'Probna123');
+    await tester.enterText(fields.at(3), 'Probna123');
     await tester.ensureVisible(
       find.widgetWithText(FilledButton, 'Registruj se'),
     );
@@ -137,7 +137,7 @@ void main() {
       find.textContaining('Imejl ili lozinka nisu ispravni.'),
       findsOneWidget,
     );
-    await tester.enterText(find.byType(TextFormField).at(1), 'probna123');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Probna123');
     await tester.tap(find.widgetWithText(FilledButton, 'Prijavi se'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Profil'));
@@ -170,9 +170,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Načini plaćanja'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('PayPal'));
-    await tester.pumpAndSettle();
-    expect(AuthService.preferredPaymentMethod, 'PayPal');
+    expect(find.text('Platna kartica'), findsOneWidget);
+    expect(find.textContaining('Stripe'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Program lojalnosti'), findsNothing);

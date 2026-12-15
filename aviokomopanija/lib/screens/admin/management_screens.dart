@@ -12,6 +12,7 @@ import '../../models/city.dart';
 import '../../models/demo_airports.dart';
 import '../../services/auth_service.dart';
 import '../../services/catalog_service.dart';
+import '../../services/demo_flights.dart';
 import '../../services/notification_service.dart';
 import '../cities_screen.dart';
 import '../booking_screens.dart' show ReservationScreen;
@@ -82,6 +83,62 @@ class AdminFlightsScreen extends StatefulWidget {
 
 class _AdminFlightsScreenState extends State<AdminFlightsScreen> {
   String query = '', status = 'Svi statusi';
+  // A write can outlive the route if the administrator leaves this screen.
+  static final _generating = ValueNotifier(false);
+
+  Future<void> _generateDemoFlights() async {
+    final catalog = CatalogService.instance.remote;
+    if (catalog == null || !AuthService.isAdmin || _generating.value) return;
+    final confirmed = await confirmAdmin(
+      context,
+      'Generisati demonstracione letove?',
+      'Za gradove iz kataloga biće dodati samo nedostajući letovi. '
+          'Postojeći letovi i rezervacije ostaju nepromenjeni.',
+    );
+    if (!mounted || !confirmed || !AuthService.isAdmin || _generating.value) {
+      return;
+    }
+    _generating.value = true;
+    var added = 0;
+    try {
+      final plan = await catalog.previewDemoFlights();
+      if (!mounted || !AuthService.isAdmin) return;
+      final count = plan.pending.length;
+      if (count == 0) {
+        adminMessage(
+          context,
+          plan.routeCount == 0
+              ? 'Nema dovoljno gradova za generisanje letova.'
+              : 'Svi demonstracioni letovi već postoje. Dodato letova: 0.',
+        );
+        return;
+      }
+      String? failure;
+      await catalog.seedDemoFlights(plan, (written, skipped, failed, error) {
+        added = written;
+        failure = error;
+      });
+      if (!mounted) return;
+      final remaining = count > DemoFlightPlan.maxWritesPerRun
+          ? ' Ponovite generisanje za preostale letove.'
+          : '';
+      adminMessage(
+        context,
+        failure == null
+            ? 'Dodato letova: $added.$remaining'
+            : 'Dodato letova: $added. $failure',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is StateError
+          ? error.message
+          : AuthService.errorMessage(error);
+      adminMessage(context, 'Dodato letova: $added. $message');
+    } finally {
+      _generating.value = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AdminPage(
     title: 'Upravljanje letovima',
@@ -122,6 +179,22 @@ class _AdminFlightsScreenState extends State<AdminFlightsScreen> {
               onChanged: (v) => setState(() => status = v!),
             ),
             const SizedBox(height: 16),
+            if (CatalogService.instance.remote != null) ...[
+              ValueListenableBuilder<bool>(
+                valueListenable: _generating,
+                builder: (context, busy, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OutlinedButton(
+                      onPressed: busy ? null : _generateDemoFlights,
+                      child: const Text('Generiši demonstracione letove'),
+                    ),
+                    if (busy) const LinearProgressIndicator(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (result.isEmpty) const Text('Nema letova za izabranu pretragu.'),
             for (final f in result)
               Card(

@@ -58,7 +58,7 @@ void main() {
       ..date = date
       ..returnDate = date.add(const Duration(days: 3))
       ..roundTrip = true
-      ..paymentMethod = 'PayPal'
+      ..paymentMethod = AuthService.preferredPaymentMethod
       ..fare = 1;
     booking.seats[0] = '1A';
     booking.returnSeats[0] = '3B';
@@ -99,26 +99,26 @@ void main() {
       isNull,
     );
     expect(AuthService.isAdmin, isTrue);
-    // Rome is seeded by the Firebase fixture. Four cities exercise two groups.
+    // Rome is seeded by the Firebase fixture. Four cities plus Belgrade exercise three batches.
     for (final city in CatalogService.instance.initialCities.take(4)) {
       if (city.name != 'Rim') await catalog.saveCity(city, null);
     }
     final plan = await catalog.previewDemoFlights();
-    expect(plan.cityCount, 4);
-    expect(plan.routeCount, 12);
-    expect(plan.pending, hasLength(60));
+    expect(plan.cityCount, 5);
+    expect(plan.routeCount, 20);
+    expect(plan.pending, hasLength(100));
     var progress = (0, 0, 0, null as String?);
     final writtenCounts = <int>[];
     await catalog.seedDemoFlights(plan, (written, skipped, failed, error) {
       progress = (written, skipped, failed, error);
       writtenCounts.add(written);
     });
-    expect(progress, (60, 0, 0, null));
-    expect(writtenCounts, [40, 60]);
+    expect(progress, (100, 0, 0, null));
+    expect(writtenCounts, [40, 80, 100]);
     await catalog.seedDemoFlights(plan, (written, skipped, failed, error) {
       progress = (written, skipped, failed, error);
     });
-    expect(progress, (0, 60, 0, null));
+    expect(progress, (0, 100, 0, null));
     expect((await catalog.previewDemoFlights()).pending, isEmpty);
     await AuthService.logout();
     expect(await AuthService.login(email, password), isNull);
@@ -130,7 +130,7 @@ void main() {
       ..date = date
       ..returnDate = date.add(const Duration(days: 3))
       ..roundTrip = true
-      ..paymentMethod = 'PayPal';
+      ..paymentMethod = AuthService.preferredPaymentMethod;
     generatedBooking
       ..origin = generatedBooking.flight.origin
       ..destination = generatedBooking.flight.destination;

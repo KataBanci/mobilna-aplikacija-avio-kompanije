@@ -12,22 +12,24 @@ service cloud.firestore {
     }
     function admin() { return active() && get(user(request.auth.uid)).data.role == 'admin'; }
     function text(value, min, max) { return value is string && value.size() >= min && value.size() <= max; }
-    function payment(value) { return value in ['Platna kartica', 'PayPal', 'Apple Pay', 'Google Pay']; }
     function fields(data, names) { return data.size() == names.size() && data.keys().hasOnly(names); }
     function profile(d, uid) {
       return fields(d, ['uid', 'name', 'email', 'phone', 'role', 'status', 'registeredAt', 'preferredPaymentMethod', 'loyaltyMember']) &&
         d.uid == uid && text(d.name, 1, 150) && text(d.email, 3, 320) && text(d.phone, 0, 40) &&
         d.role in ['user', 'admin'] && d.status in ['Aktivan', 'Blokiran'] &&
-        d.registeredAt is timestamp && payment(d.preferredPaymentMethod) && d.loyaltyMember is bool;
+        d.registeredAt is timestamp && d.loyaltyMember is bool;
     }
     match /users/{uid} {
       allow get: if mine(uid) || admin();
       allow list: if admin();
       allow create: if mine(uid) && profile(request.resource.data, uid) &&
+        request.resource.data.preferredPaymentMethod == 'Platna kartica' &&
         request.resource.data.role == 'user' && request.resource.data.status == 'Aktivan' &&
         request.resource.data.email == request.auth.token.email &&
         request.resource.data.registeredAt == request.time;
-      allow update: if profile(request.resource.data, uid) && (
+      allow update: if profile(request.resource.data, uid) &&
+        (request.resource.data.preferredPaymentMethod == 'Platna kartica' ||
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['preferredPaymentMethod'])) && (
         (mine(uid) && active() &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['name', 'email', 'phone', 'preferredPaymentMethod']) &&

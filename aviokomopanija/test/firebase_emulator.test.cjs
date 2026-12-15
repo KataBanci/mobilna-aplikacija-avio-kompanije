@@ -130,6 +130,13 @@ test('AirVista na izolovanim Firebase emulatorima', async (t) => {
 
   await t.test('profil, privatni podaci i zabrana samostalnog dodeljivanja uloge', async () => {
     await updateDoc(doc(first.db, 'users', uid), { phone: '064 123 4567' });
+    const profileRef = doc(first.db, 'users', uid);
+    await assertFails(updateDoc(profileRef, { preferredPaymentMethod: 'drugo' }));
+    await env.withSecurityRulesDisabled(ctx =>
+      updateDoc(doc(ctx.firestore(), 'users', uid), { preferredPaymentMethod: 'staro' }));
+    await updateDoc(profileRef, { phone: '064123456' });
+    await updateDoc(profileRef, { phone: '064 123 4567' });
+    await updateDoc(profileRef, { preferredPaymentMethod: 'Platna kartica' });
     await assertFails(updateDoc(doc(first.db, 'users', uid), { role: 'admin' }));
     await assertFails(getDocFromServer(doc(second.db, 'users', uid)));
     await setDoc(doc(first.db, 'users', uid, 'private', 'recent'), { items: ['rim'] });

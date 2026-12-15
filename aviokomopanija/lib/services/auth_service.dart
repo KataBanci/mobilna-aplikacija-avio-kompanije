@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../consts/validator.dart';
 import 'firebase_connection.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -41,28 +42,22 @@ class AuthService {
   static String get phone => currentUser?['phone'] ?? '';
   static List<Map<String, String>> get savedPassengers =>
       _backend.savedPassengers;
-  static const paymentMethods = [
-    'Platna kartica',
-    'PayPal',
-    'Apple Pay',
-    'Google Pay',
-  ];
-  static String get preferredPaymentMethod =>
-      currentUser?['preferredPaymentMethod'] ?? paymentMethods.first;
+  static const preferredPaymentMethod = 'Platna kartica';
   static Future<String?> login(
     String email,
     String password, {
     bool adminOnly = false,
   }) => _backend.login(email, password, adminOnly: adminOnly);
-  static Future<String?> register(String name, String email, String password) =>
-      _backend.register(name, email, password);
+  static Future<String?> register(String name, String email, String password) {
+    final error = MyValidators.passwordValidator(password);
+    if (error != null) return Future.value(error);
+    return _backend.register(name, email, password);
+  }
   static Future<void> logout() => _backend.logout();
   static Future<void> updatePersonalDetails(String name, String phone) =>
       _backend.updateProfile({'name': name.trim(), 'phone': phone.trim()});
   static Future<void> savePassengers(List<Map<String, String>> passengers) =>
       _backend.savePassengers(passengers);
-  static Future<void> setPreferredPaymentMethod(String method) =>
-      _backend.updateProfile({'preferredPaymentMethod': method});
   static Future<void> setBlocked(String email, bool blocked) =>
       _backend.setBlocked(email, blocked);
   static Future<void> resetPassword(String email) =>
@@ -198,7 +193,7 @@ class FirebaseAccounts implements AuthBackend {
           'role': 'user',
           'status': 'Aktivan',
           'registeredAt': FieldValue.serverTimestamp(),
-          'preferredPaymentMethod': AuthService.paymentMethods.first,
+          'preferredPaymentMethod': AuthService.preferredPaymentMethod,
           // Required by the deployed Firestore profile schema.
           'loyaltyMember': false,
         });
@@ -301,7 +296,8 @@ class FirebaseAccounts implements AuthBackend {
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim())) {
       return 'Unesite ispravnu imejl adresu.';
     }
-    if (password.length < 6) return 'Lozinka mora imati najmanje šest znakova.';
+    final error = MyValidators.passwordValidator(password);
+    if (error != null) return error;
     _signingIn = true;
     User? user;
     try {
@@ -336,7 +332,10 @@ class FirebaseAccounts implements AuthBackend {
   @override
   Future<void> updateProfile(Map<String, Object> fields) async {
     final uid = currentUser!['uid'];
-    await _own.update(fields);
+    await _own.update({
+      ...fields,
+      'preferredPaymentMethod': AuthService.preferredPaymentMethod,
+    });
     if (currentUser?['uid'] != uid) return;
     currentUser?.addAll(
       fields.map((key, value) => MapEntry(key, value.toString())),
