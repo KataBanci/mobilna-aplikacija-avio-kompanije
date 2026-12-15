@@ -196,7 +196,7 @@ class FirebaseCatalog {
       db.collection('cities').get(const GetOptions(source: Source.server)),
       db.collection('flights').get(const GetOptions(source: Source.server)),
     ]);
-    return DemoFlightPlan(
+    return DemoFlightPlan.forCatalog(
       snapshots[0].docs.map((doc) => cityFromData(doc.data())).toList(),
       snapshots[1].docs.map((doc) => doc.id).toSet(),
     );

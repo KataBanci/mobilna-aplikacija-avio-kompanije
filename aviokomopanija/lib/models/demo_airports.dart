@@ -7,6 +7,7 @@ typedef DemoAirport = ({String code, double lat, double lon, String zone});
 const _airportData = <String, (String, double, double, String)>{
   'Beograd': ('BEG', 44.82, 20.31, 'Europe/Belgrade'),
   'Pariz': ('CDG', 49.01, 2.55, 'Europe/Paris'),
+  'Peking': ('PEK', 40.07, 116.60, 'Asia/Shanghai'),
   'Rim': ('FCO', 41.80, 12.25, 'Europe/Rome'),
   'Barselona': ('BCN', 41.30, 2.08, 'Europe/Madrid'),
   'Amsterdam': ('AMS', 52.31, 4.77, 'Europe/Amsterdam'),
@@ -136,7 +137,7 @@ int? _standardOffset(String zone) {
     'Europe/Istanbul' => 180,
     'Asia/Dubai' => 240,
     'Asia/Bangkok' => 420,
-    'Asia/Hong_Kong' || 'Asia/Singapore' => 480,
+    'Asia/Hong_Kong' || 'Asia/Singapore' || 'Asia/Shanghai' => 480,
     'Asia/Tokyo' => 540,
     'America/New_York' => -300,
     'America/Los_Angeles' => -480,

@@ -167,12 +167,12 @@ class _AdminScreenState extends State<AdminScreen> {
                 CatalogService.instance.remote != null) ...[
               if (seeding) const LinearProgressIndicator(),
               OutlinedButton(
-                onPressed: seeding ? null : seed,
+                onPressed: seeding || signingOut ? null : seed,
                 child: const Text('Unesi početne letove i destinacije'),
               ),
             ],
             OutlinedButton.icon(
-              onPressed: signingOut
+              onPressed: signingOut || seeding
                   ? null
                   : () async {
                       setState(() => signingOut = true);

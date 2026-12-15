@@ -3,6 +3,27 @@ import '../models/city.dart';
 import '../models/demo_airports.dart';
 
 class DemoFlightPlan {
+  factory DemoFlightPlan.forCatalog(
+    List<City> cities,
+    Set<String> existingIds,
+  ) {
+    // Search always offers BEG, even when it has no destination page.
+    return DemoFlightPlan([
+      ...cities,
+      if (cities.isNotEmpty &&
+          !cities.any((city) => demoAirport(city)?.code == 'BEG'))
+        const City(
+          'Beograd',
+          'Srbija',
+          '',
+          '',
+          '',
+          [],
+          airport: 'Beograd (BEG)',
+        ),
+    ], existingIds);
+  }
+
   DemoFlightPlan(List<City> cities, Set<String> existingIds)
     : cityCount = cities.length {
     final airports = <String, ({DemoAirport airport, String label})>{};

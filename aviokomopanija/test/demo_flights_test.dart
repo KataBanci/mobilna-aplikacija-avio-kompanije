@@ -11,6 +11,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'test_accounts.dart';
 
 void main() {
+  test('Peking iz Firestore kataloga ne blokira ostale rute', () {
+    const peking = City(
+      'Peking',
+      'Kina',
+      '',
+      '',
+      '',
+      [],
+      airport: 'Beijing Capital International Airport (PEK)',
+      timezone: 'UTC+8 (Asia/Shanghai)',
+    );
+    final plan = DemoFlightPlan.forCatalog([
+      cities.firstWhere((city) => city.name == 'Beč'),
+      peking,
+    ], {});
+    expect(plan.pending, hasLength(30));
+    expect(
+      plan.pending.where(
+        (f) => f.origin == 'Beograd (BEG)' && f.destination == 'Beč (VIE)',
+      ),
+      hasLength(5),
+    );
+    final toPeking = plan.pending.firstWhere(
+      (f) => f.destination == 'Peking (PEK)',
+    );
+    expect(toPeking.demoArrival(DateTime(2026, 12, 29)), isNotNull);
+  });
+
   test('Katalog pravi pet stabilnih šablona po usmerenoj ruti', () {
     final plan = DemoFlightPlan(cities, {});
     final generated = plan.pending;
